@@ -2,12 +2,14 @@ package model
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	relaytypes "github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
@@ -116,6 +118,20 @@ func formatUserLogs(logs []*Log, startIdx int) {
 	for i := range logs {
 		logs[i].ChannelName = ""
 		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityUser)
+		if logs[i].Type == LogTypeError && relaytypes.ContainsHiddenPublicKeyword(logs[i].Content) {
+			// User views show the real stored error message, including historical
+			// logs. If a protected keyword is present, hide the whole entry with
+			// a generic message instead. The stored log is never modified.
+			statusCode := http.StatusInternalServerError
+			var meta map[string]any
+			if common.UnmarshalJsonStr(logs[i].Other, &meta) == nil {
+				if status, ok := meta["status_code"].(float64); ok && status >= 400 && status <= 599 {
+					statusCode = int(status)
+				}
+			}
+			publicError := relaytypes.WithOpenAIError(relaytypes.OpenAIError{Message: logs[i].Content}, statusCode)
+			logs[i].Content = publicError.ToPublicOpenAIError().Message
+		}
 	}
 	assignDisplayLogIds(logs, startIdx)
 }

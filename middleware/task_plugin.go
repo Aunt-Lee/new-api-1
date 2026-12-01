@@ -1632,6 +1632,17 @@ func WriteNativeReply(c *gin.Context, status int, value any) error {
 // RespondTaskPluginError gives a pinned plugin a sanitized error DTO and writes
 // its native error body with the host's status, unless the body is a reply
 // wrapper that answers with the vendor's own status.
+// publicTaskPluginError hides the whole task-plugin error when its message or
+// code carries a protected keyword, matching the relay error policy. Ordinary
+// errors are returned unchanged so plugin-defined renderers keep their shape.
+func publicTaskPluginError(code, message string, status int) (string, string) {
+	if !types.ContainsHiddenPublicKeyword(message) && !types.ContainsHiddenPublicKeyword(code) {
+		return code, message
+	}
+	public := types.NewErrorWithStatusCode(errors.New(message), types.ErrorCode(code), status).ToPublicOpenAIError()
+	return fmt.Sprint(public.Code), public.Message
+}
+
 func RespondTaskPluginError(c *gin.Context, taskErr *dto.TaskError) bool {
 	if taskErr == nil {
 		return false
@@ -1647,6 +1658,7 @@ func RespondTaskPluginError(c *gin.Context, taskErr *dto.TaskError) bool {
 		// routes.
 		sanitized.Code, sanitized.Message, sanitized.Retryable = taskErr.Code, taskErr.Message, false
 	}
+	sanitized.Code, sanitized.Message = publicTaskPluginError(sanitized.Code, sanitized.Message, sanitized.HTTPStatus)
 	requestID := c.GetString(common.RequestIdKey)
 	hasRenderer, err := pinned.Plugin.Engine.HasCallablePath(c.Request.Context(), "native", "error")
 	requestValue, exists := c.Get(pluginruntime.ContextKeyRouteRequest)
@@ -1709,12 +1721,12 @@ func abortTaskPluginRouteErrorDetail(c *gin.Context, status int, detail string) 
 	if RespondTaskPluginError(c, &dto.TaskError{Code: taskErr.Code, Message: detail, StatusCode: taskErr.HTTPStatus}) {
 		return
 	}
-	message := taskErr.Message
+	code, message := publicTaskPluginError(taskErr.Code, taskErr.Message, taskErr.HTTPStatus)
 	if requestID := c.GetString(common.RequestIdKey); requestID != "" {
-		message = common.MessageWithRequestId(taskErr.Message, requestID)
+		message = common.MessageWithRequestId(message, requestID)
 	}
 	c.JSON(taskErr.HTTPStatus, &dto.TaskError{
-		Code:       taskErr.Code,
+		Code:       code,
 		Message:    message,
 		StatusCode: taskErr.HTTPStatus,
 	})

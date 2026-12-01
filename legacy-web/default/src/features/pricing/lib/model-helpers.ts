@@ -28,7 +28,7 @@ import type { PricingModel } from '../types'
  */
 export function getAvailableGroups(
   model: PricingModel,
-  usableGroup: Record<string, { desc: string; ratio: number }>
+  usableGroup: Record<string, string>
 ): string[] {
   const modelEnableGroups = Array.isArray(model.enable_groups)
     ? model.enable_groups
@@ -53,7 +53,7 @@ export function getConfiguredGroupRatio(
 export function getModelUsableGroupRatios(
   model: PricingModel,
   groupRatio: Record<string, number>,
-  usableGroup: Record<string, { desc: string; ratio: number }>
+  usableGroup: Record<string, string>
 ): number[] {
   const modelEnableGroups = Array.isArray(model.enable_groups)
     ? model.enable_groups

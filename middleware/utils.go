@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/QuantumNous/new-api/common"
@@ -23,11 +24,12 @@ func abortWithOpenAiMessage(c *gin.Context, statusCode int, message string, code
 		Message:    message,
 		StatusCode: statusCode,
 	}) {
+		public := types.NewErrorWithStatusCode(errors.New(message), types.ErrorCode(codeStr), statusCode).ToPublicOpenAIError()
 		c.JSON(statusCode, gin.H{
 			"error": gin.H{
-				"message": common.MessageWithRequestId(message, c.GetString(common.RequestIdKey)),
-				"type":    "new_api_error",
-				"code":    codeStr,
+				"message": common.MessageWithRequestId(public.Message, c.GetString(common.RequestIdKey)),
+				"type":    public.Type,
+				"code":    public.Code,
 			},
 		})
 	}

@@ -2,6 +2,7 @@ package openai
 
 import (
 	"fmt"
+	"net/http"
 	"sync"
 
 	"github.com/QuantumNous/new-api/common"
@@ -242,11 +243,18 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 					if realtimeEvent.Response != nil {
 						responseUsage = realtimeEvent.Response.Usage
 					}
-					plugins.ServerEvent(realtimeEvent.Type, message, responseUsage, quota)
-				} else if err = writeClient(message); err != nil {
+				plugins.ServerEvent(realtimeEvent.Type, message, responseUsage, quota)
+			} else {
+				publicMessage, sanitizeErr := service.SanitizePublicErrorResponse(c, message, http.StatusInternalServerError)
+				if sanitizeErr != nil {
+					errChan <- sanitizeErr
+					return
+				}
+				if err = writeClient(publicMessage); err != nil {
 					errChan <- fmt.Errorf("error writing to client: %v", err)
 					return
 				}
+			}
 
 				select {
 				case receiveChan <- message:

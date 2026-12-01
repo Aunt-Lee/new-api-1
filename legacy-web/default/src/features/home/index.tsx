@@ -96,7 +96,7 @@ interface ModelPricingGroup {
 interface HomePricingResponse {
   data?: PricingModel[]
   group_ratio?: Record<string, number>
-  usable_group?: Record<string, { desc: string; ratio: number }>
+  usable_group?: Record<string, string>
 }
 
 interface HomeStatusResponse {
@@ -221,7 +221,7 @@ function formatPrice(
 function getModelUsableGroupRatios(
   model: PricingModel,
   groupRatios: Record<string, number>,
-  usableGroups: Record<string, { desc: string; ratio: number }>
+  usableGroups: Record<string, string>
 ): number[] {
   const groups = Array.isArray(model.enable_groups) ? model.enable_groups : []
   const usableRatios: number[] = []
@@ -240,7 +240,7 @@ function getModelUsableGroupRatios(
 function getPriceRangeUSD(
   model: PricingModel,
   groupRatios: Record<string, number>,
-  usableGroups: Record<string, { desc: string; ratio: number }>,
+  usableGroups: Record<string, string>,
   getValue: (base: number, pricingModel: PricingModel) => number
 ): { min: number; max: number } | null {
   if (model.quota_type !== QUOTA_TYPE_VALUES.TOKEN) return null
@@ -262,7 +262,7 @@ function getPriceRangeUSD(
 function getInputPriceRangeUSD(
   model: PricingModel,
   groupRatios: Record<string, number>,
-  usableGroups: Record<string, { desc: string; ratio: number }>
+  usableGroups: Record<string, string>
 ): { min: number; max: number } | null {
   return getPriceRangeUSD(model, groupRatios, usableGroups, (base) => base)
 }
@@ -270,7 +270,7 @@ function getInputPriceRangeUSD(
 function getOutputPriceRangeUSD(
   model: PricingModel,
   groupRatios: Record<string, number>,
-  usableGroups: Record<string, { desc: string; ratio: number }>
+  usableGroups: Record<string, string>
 ): { min: number; max: number } | null {
   return getPriceRangeUSD(
     model,

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -241,4 +242,20 @@ func TestLogFormattingPreservesLargeIntegerLexemes(t *testing.T) {
 		FormatAdminLogs(adminLogs)
 		assert.Equal(t, unprivileged, adminLogs[0].Other)
 	})
+}
+
+// TestFormatUserLogsHidesProtectedKeywordContent verifies that a user-facing
+// error log with a protected keyword shows a generic message, while ordinary
+// error text and non-error logs are left untouched.
+func TestFormatUserLogsHidesProtectedKeywordContent(t *testing.T) {
+	logs := []*Log{
+		{Type: LogTypeError, Content: "UPSTREAM BILLING ERROR", Other: common.MapToJsonStr(map[string]any{"status_code": 402})},
+		{Type: LogTypeError, Content: "ordinary upstream error", Other: "{}"},
+		{Type: LogTypeConsume, Content: "billing details", Other: "{}"},
+	}
+	formatUserLogs(logs, 0)
+	assert.NotContains(t, strings.ToLower(logs[0].Content), "billing")
+	assert.NotEmpty(t, logs[0].Content)
+	assert.Equal(t, "ordinary upstream error", logs[1].Content)
+	assert.Equal(t, "billing details", logs[2].Content)
 }
