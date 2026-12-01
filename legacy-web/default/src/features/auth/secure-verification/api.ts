@@ -29,6 +29,7 @@ import type {
   VerificationMethod,
   VerificationMethods,
   VerificationOperation,
+  VerificationRequirements,
 } from './types'
 
 /**
@@ -53,6 +54,7 @@ export async function checkVerificationMethods(): Promise<VerificationMethods> {
       has2FA,
       hasPasskey,
       passkeySupported,
+      hasPassword: false,
     }
   } catch (error) {
     // eslint-disable-next-line no-console
@@ -61,7 +63,33 @@ export async function checkVerificationMethods(): Promise<VerificationMethods> {
       has2FA: false,
       hasPasskey: false,
       passkeySupported: false,
+      hasPassword: false,
     }
+  }
+}
+
+/**
+ * Ask the rc51 backend which verification methods it actually accepts for the
+ * given scope (`GET /api/verify/methods`). This is the authoritative answer —
+ * unlike the profile-derived flags above, it includes the account-password
+ * fallback the backend grants to users with no 2FA/Passkey enrolled yet.
+ */
+export async function getVerificationRequirements(
+  scope: string
+): Promise<VerificationRequirements | null> {
+  try {
+    const res = await api.get<{
+      success: boolean
+      data?: VerificationRequirements
+    }>('/api/verify/methods', { params: { scope } })
+    if (res.data?.success) {
+      return res.data?.data ?? null
+    }
+    return null
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error('[Secure Verification] Failed to load requirements', error)
+    return null
   }
 }
 
@@ -79,6 +107,8 @@ export async function verify(
       return verifyTwoFA(code, operation)
     case 'passkey':
       return verifyPasskey(operation)
+    case 'password':
+      return verifyPassword(code, operation)
     default:
       throw new Error(`Unsupported verification method: ${method}`)
   }
@@ -123,6 +153,34 @@ async function verifyTwoFA(
   }
 
   return assertProof(res.data?.data as SecurityProof | undefined, operation, '2fa')
+}
+
+/** Perform account-password verification via rc51 `/api/verify`. */
+async function verifyPassword(
+  password: string | undefined,
+  operation: VerificationOperation
+): Promise<SecurityProof> {
+  const trimmed = password?.trim()
+  if (!trimmed) {
+    throw new Error('Please enter your password')
+  }
+
+  const res = await api.post('/api/verify', {
+    method: 'password',
+    scope: operation.scope,
+    ...(operation.context ? { context: operation.context } : {}),
+    password: trimmed,
+  })
+
+  if (!res.data?.success) {
+    throw new Error(res.data?.message || 'Verification failed')
+  }
+
+  return assertProof(
+    res.data?.data as SecurityProof | undefined,
+    operation,
+    'password'
+  )
 }
 
 /**

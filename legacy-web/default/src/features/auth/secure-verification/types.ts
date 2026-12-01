@@ -17,16 +17,33 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 /**
- * The legacy dialog only offers two verification tabs (Authenticator code /
- * Passkey), so the method union intentionally stays narrow. The rc51 backend
- * never returns another method for a proof obtained through this dialog.
+ * Verification methods offered by the dialog. `password` mirrors the rc51
+ * backend fallback (VerificationMethodPassword): when the user has no 2FA or
+ * Passkey enrolled yet, the backend allows account-password verification for
+ * most scopes so first-time enrollment is not a deadlock.
  */
-export type VerificationMethod = '2fa' | 'passkey'
+export type VerificationMethod = '2fa' | 'passkey' | 'password'
 
 export interface VerificationMethods {
   has2FA: boolean
   hasPasskey: boolean
   passkeySupported: boolean
+  hasPassword: boolean
+}
+
+/** One entry of rc51 `/api/verify/methods` `methods` array. */
+export interface VerificationMethodOption {
+  method: string
+  available: boolean
+  reason?: string
+}
+
+/** Mirrors service.VerificationRequirements from the rc51 backend. */
+export interface VerificationRequirements {
+  scope: string
+  methods: VerificationMethodOption[]
+  oauth_providers?: unknown[]
+  password_encryption_enabled?: boolean
 }
 
 export interface SecureVerificationState {

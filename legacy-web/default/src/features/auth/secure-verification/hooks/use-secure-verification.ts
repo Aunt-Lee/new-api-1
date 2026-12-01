@@ -20,7 +20,11 @@ import i18next from 'i18next'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { checkVerificationMethods, verify } from '../api'
+import {
+  checkVerificationMethods,
+  getVerificationRequirements,
+  verify,
+} from '../api'
 import type {
   RequestVerificationOptions,
   SecureVerificationState,
@@ -47,6 +51,7 @@ const defaultMethods: VerificationMethods = {
   has2FA: false,
   hasPasskey: false,
   passkeySupported: false,
+  hasPassword: false,
 }
 
 const initialState: InternalState = {
@@ -103,19 +108,41 @@ export function useSecureVerification(
       const { preferredMethod, title, description, operation } = config
       const availableMethods = await fetchVerificationMethods()
 
+      // When the user has no 2FA/Passkey enrolled yet, the backend still
+      // accepts account-password verification for most scopes. Ask it which
+      // methods it actually grants for this operation instead of dead-ending.
+      let hasPassword = false
       if (!availableMethods.has2FA && !availableMethods.hasPasskey) {
-        toast.error(
-          i18next.t(
-            'Please enable Two-factor Authentication or Passkey before proceeding'
+        if (operation?.scope) {
+          const requirements = await getVerificationRequirements(
+            operation.scope
           )
-        )
-        onError?.(
-          new Error(
-            'No verification methods available. Enable 2FA or Passkey to continue.'
+          hasPassword = Boolean(
+            requirements?.methods?.some(
+              (option) => option.method === 'password' && option.available
+            )
           )
-        )
-        return false
+        }
+        if (!hasPassword) {
+          toast.error(
+            i18next.t(
+              'Please enable Two-factor Authentication or Passkey before proceeding'
+            )
+          )
+          onError?.(
+            new Error(
+              'No verification methods available. Enable 2FA or Passkey to continue.'
+            )
+          )
+          return false
+        }
       }
+
+      const resolvedMethods: VerificationMethods = {
+        ...availableMethods,
+        hasPassword,
+      }
+      setMethods(resolvedMethods)
 
       let defaultMethod: VerificationMethod | null = preferredMethod ?? null
       if (!defaultMethod) {
@@ -123,6 +150,8 @@ export function useSecureVerification(
           defaultMethod = 'passkey'
         } else if (availableMethods.has2FA) {
           defaultMethod = '2fa'
+        } else {
+          defaultMethod = 'password'
         }
       }
 
@@ -242,6 +271,7 @@ export function useSecureVerification(
       if (method === 'passkey') {
         return methods.hasPasskey && methods.passkeySupported
       }
+      if (method === 'password') return methods.hasPassword
       return false
     },
     [methods]
@@ -250,6 +280,7 @@ export function useSecureVerification(
   const recommendedMethod = useMemo<VerificationMethod | null>(() => {
     if (methods.hasPasskey && methods.passkeySupported) return 'passkey'
     if (methods.has2FA) return '2fa'
+    if (methods.hasPassword) return 'password'
     return null
   }, [methods])
 
@@ -268,7 +299,7 @@ export function useSecureVerification(
     fetchVerificationMethods,
     canUseMethod,
     recommendedMethod,
-    hasAnyMethod: methods.has2FA || methods.hasPasskey,
+    hasAnyMethod: methods.has2FA || methods.hasPasskey || methods.hasPassword,
     isLoading: state.loading,
     currentMethod: state.method,
     code: state.code,
