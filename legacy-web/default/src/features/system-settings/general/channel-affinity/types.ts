@@ -23,6 +23,7 @@ export interface KeySource {
 }
 
 export interface AffinityRule {
+  session_mode?: SessionMode | 'inherit'
   id?: number
   name: string
   model_regex: string[]
@@ -49,9 +50,12 @@ export interface CacheStats {
 
 export interface ChannelAffinitySettings {
   'channel_affinity_setting.enabled': boolean
+  'channel_affinity_setting.session_mode'?: '' | SessionMode
   'channel_affinity_setting.switch_on_success': boolean
   'channel_affinity_setting.keep_on_channel_disabled': boolean
   'channel_affinity_setting.max_entries': number
   'channel_affinity_setting.default_ttl_seconds': number
   'channel_affinity_setting.rules': string
 }
+
+export type SessionMode = 'off' | 'prefer' | 'strict'

@@ -445,3 +445,20 @@ export type UpstreamRatiosResponse = {
     test_results: TestResult[]
   }
 }
+
+
+export type SystemTaskFilters = {
+  type?: string
+  status?: SystemTaskStatus | ''
+  scope?: 'active' | 'history'
+  offset?: number
+}
+
+
+export type PricingSyncValues = Partial<Record<RatioType, number | string>>
+
+
+export type PricingSyncModels = Record<
+  string,
+  { current: PricingSyncValues; upstreams: Record<string, PricingSyncValues> }
+>

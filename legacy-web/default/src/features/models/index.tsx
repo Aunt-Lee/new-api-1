@@ -34,6 +34,7 @@ import { ModelsDialogs } from './components/models-dialogs'
 import { ModelsPrimaryButtons } from './components/models-primary-buttons'
 import { ModelsProvider, useModels } from './components/models-provider'
 import { ModelsTable } from './components/models-table'
+import { VendorsTable } from './components/vendors-table'
 import { useModelDeploymentSettings } from './hooks/use-model-deployment-settings'
 import { deploymentsQueryKeys } from './lib'
 import {
@@ -46,7 +47,10 @@ const route = getRouteApi('/_authenticated/models/$section')
 
 const SECTION_META: Record<ModelsSectionId, { titleKey: string }> = {
   metadata: {
-    titleKey: 'Metadata',
+    titleKey: 'Models',
+  },
+  vendors: {
+    titleKey: 'Vendors',
   },
   deployments: {
     titleKey: 'Deployments',
@@ -56,7 +60,7 @@ const SECTION_META: Record<ModelsSectionId, { titleKey: string }> = {
 function ModelsContent() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { tabCategory, setTabCategory } = useModels()
+  const { tabCategory, setTabCategory, setOpen, setCurrentVendor } = useModels()
   const params = route.useParams()
   const activeSection = (params.section ??
     MODELS_DEFAULT_SECTION) as ModelsSectionId
@@ -90,6 +94,17 @@ function ModelsContent() {
         <SectionPageLayout.Actions>
           {activeSection === 'metadata' ? (
             <ModelsPrimaryButtons />
+          ) : activeSection === 'vendors' ? (
+            <Button
+              size='sm'
+              onClick={() => {
+                setCurrentVendor(null)
+                setOpen('create-vendor')
+              }}
+            >
+              <Plus className='h-4 w-4' />
+              {t('Add Vendor')}
+            </Button>
           ) : (
             <Button onClick={() => setCreateDeploymentOpen(true)} size='sm'>
               <Plus className='h-4 w-4' />
@@ -111,6 +126,8 @@ function ModelsContent() {
             <div className='min-h-0 flex-1'>
               {activeSection === 'metadata' ? (
                 <ModelsTable />
+              ) : activeSection === 'vendors' ? (
+                <VendorsTable />
               ) : (
                 <DeploymentsSection />
               )}

@@ -112,7 +112,7 @@ export function applyAuthBundle(bundle: AuthBundle): void {
 }
 
 /** Clear every trace of the authenticated session. */
-export function clearAuthentication(): void {
+export function clearAuthentication(_synchronizeTabs = true): void {
   useAuthStore.getState().auth.reset()
 }
 
@@ -254,4 +254,64 @@ export async function getFreshAuthHeaders(): Promise<Record<string, string>> {
     throw new Error(t('Request failed'), { cause: outcome.error })
   }
   throw new Error(t('Session expired!'))
+}
+
+// ==== Auth token rotation (ported from new UI for http-client) ====
+
+export interface AuthTokenRotation {
+  access_token: string
+  token_type: string
+  access_expires_at: number
+  session: AuthBundle['session']
+}
+
+export class AuthRotationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'AuthRotationError'
+  }
+}
+
+function hasValidTokenFields(value: Record<string, unknown>): boolean {
+  return (
+    typeof value.access_token === 'string' &&
+    value.access_token.length > 0 &&
+    typeof value.token_type === 'string' &&
+    value.token_type.length > 0 &&
+    typeof value.access_expires_at === 'number' &&
+    Number.isFinite(value.access_expires_at) &&
+    value.access_expires_at > 0
+  )
+}
+
+function isAuthTokenRotation(value: unknown): value is AuthTokenRotation {
+  return (
+    isRecord(value) &&
+    hasValidTokenFields(value) &&
+    value.token_type === 'Bearer' &&
+    isLoginSession(value.session) &&
+    value.session.current
+  )
+}
+
+export function applyAuthRotation(value: unknown): void {
+  if (!isAuthTokenRotation(value)) {
+    throw new AuthRotationError('Invalid authentication rotation response')
+  }
+
+  const auth = useAuthStore.getState().auth
+  if (!auth.user || !auth.session) {
+    throw new AuthRotationError('Authentication rotation has no active session')
+  }
+  if (value.session.sid !== auth.session.sid) {
+    throw new AuthRotationError('Authentication rotation session mismatch')
+  }
+
+  applyAuthBundle({
+    access_token: value.access_token,
+    token_type: value.token_type,
+    access_expires_at: value.access_expires_at,
+    session: value.session,
+    user: auth.user,
+  })
 }
