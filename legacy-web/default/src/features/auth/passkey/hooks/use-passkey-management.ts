@@ -120,7 +120,16 @@ export function usePasskeyManagement(
         return false
       }
 
-      const finishResponse = await finishPasskeyRegistration(attestation, proofToken)
+      const flowToken = beginResponse.data?.flow_token
+      if (!flowToken) {
+        toast.error(i18next.t('Verification flow expired'))
+        return false
+      }
+      const finishResponse = await finishPasskeyRegistration(
+        flowToken,
+        attestation,
+        proofToken
+      )
       if (!finishResponse.success) {
         toast.error(
           finishResponse.message || i18next.t('Failed to register Passkey')

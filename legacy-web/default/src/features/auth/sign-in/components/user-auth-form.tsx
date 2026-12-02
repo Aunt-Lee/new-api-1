@@ -256,7 +256,11 @@ export function UserAuthForm({
         throw new Error(t('Invalid Passkey response'))
       }
 
-      const finish = await finishPasskeyLogin(assertion)
+      const flowToken = begin.data?.flow_token
+      if (!flowToken) {
+        throw new Error(t('Verification flow expired'))
+      }
+      const finish = await finishPasskeyLogin(flowToken, assertion)
       if (!finish.success) {
         throw new Error(finish.message || t('Failed to complete Passkey login'))
       }

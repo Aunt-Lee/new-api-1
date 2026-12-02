@@ -35,4 +35,6 @@ export interface PasskeyOptionsPayload {
   publicKey?: unknown
   response?: unknown
   Response?: unknown
+  flow_token?: string
+  expires_at?: number
 }

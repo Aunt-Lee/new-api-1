@@ -37,12 +37,13 @@ export async function beginPasskeyRegistration(
 }
 
 export async function finishPasskeyRegistration(
+  flowToken: string,
   payload: Record<string, unknown>,
   proofToken?: string
 ): Promise<ApiResponse> {
   const res = await api.post<ApiResponse>(
     '/api/user/passkey/register/finish',
-    payload,
+    { flow_token: flowToken, credential: payload },
     withProofHeader(proofToken)
   )
   return res.data
@@ -66,11 +67,13 @@ export async function beginPasskeyLogin(): Promise<
 }
 
 export async function finishPasskeyLogin(
+  flowToken: string,
   payload: Record<string, unknown>
 ): Promise<ApiResponse> {
   const res = await api.post<ApiResponse>(
     '/api/user/passkey/login/finish',
-    payload
+    { flow_token: flowToken, credential: payload },
+    { skipAuthRefresh: true }
   )
   return res.data
 }
