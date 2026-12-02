@@ -183,6 +183,8 @@ export interface TwoFASetupData {
   secret: string
   qr_code_data: string
   backup_codes: string[]
+  flow_token: string
+  expires_at?: number
 }
 
 // ============================================================================

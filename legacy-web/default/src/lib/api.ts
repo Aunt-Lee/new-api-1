@@ -353,9 +353,12 @@ export async function setup2FA(proofToken?: string) {
   return res.data
 }
 
-// Enable 2FA with verification code (rc51 has no proof check on this endpoint)
-export async function enable2FA(code: string) {
-  const res = await api.post('/api/user/2fa/enable', { code })
+// Enable 2FA with verification code (rc51 backend matches the setup flow_token)
+export async function enable2FA(code: string, flowToken?: string) {
+  const res = await api.post('/api/user/2fa/enable', {
+    code,
+    flow_token: flowToken,
+  })
   return res.data
 }
 

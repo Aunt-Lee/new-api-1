@@ -96,7 +96,7 @@ export function TwoFASetupDialog({
 
     try {
       setLoading(true)
-      const response = await enable2FA(code)
+      const response = await enable2FA(code, setupData?.flow_token)
 
       if (response.success) {
         toast.success(t('Two-factor authentication enabled successfully!'))
