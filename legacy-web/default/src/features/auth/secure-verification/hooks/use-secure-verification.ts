@@ -196,9 +196,16 @@ export function useSecureVerification(
           description: operation.description,
           operation,
           preferredMethod,
-        }).then((started) => {
-          if (!started) settleProof(null)
         })
+          .then((started) => {
+            if (!started) settleProof(null)
+          })
+          .catch(() => {
+            // A thrown setup error (network failure, expired session) must
+            // still settle the pending resolver or every later request
+            // silently returns null.
+            settleProof(null)
+          })
       })
     },
     [startVerification, settleProof]

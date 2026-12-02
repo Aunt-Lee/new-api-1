@@ -143,5 +143,7 @@ export function downloadCsv(filename: string, lines: string[]): void {
   anchor.href = url
   anchor.download = filename
   anchor.click()
-  URL.revokeObjectURL(url)
+  // Revoke asynchronously: synchronously revoking after click() can drop the
+  // download in some browsers (e.g. Firefox) that start it later.
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

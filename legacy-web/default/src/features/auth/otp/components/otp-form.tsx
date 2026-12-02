@@ -42,6 +42,17 @@ import {
   InputOTPSeparator,
 } from '@/components/ui/input-otp'
 import { login2fa } from '@/features/auth/api'
+
+// The backend tags dead one-time login flows (expired, consumed, unknown)
+// with this error code; the user must restart the login from the sign-in
+// page instead of retrying on this screen.
+function isFlowExpiredResponse(res: { code?: unknown; message?: unknown }) {
+  return (
+    res?.code === 'AUTH_FLOW_INVALID' ||
+    res?.message === 'Verification flow expired'
+  )
+}
+
 import {
   otpFormSchema,
   OTP_LENGTH,
@@ -126,6 +137,12 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
       const res = await login2fa({ code, flow_token: flowToken })
 
       if (!res.success) {
+        if (isFlowExpiredResponse(res as { code?: unknown; message?: unknown })) {
+          toast.error(t('Verification flow expired'))
+          finishLoginFlow()
+          redirectToLogin()
+          return
+        }
         toast.error(res.message || t('Invalid code'))
         return
       }
@@ -184,6 +201,14 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
 
       const begin = await beginLoginVerification(flowToken)
       if (!begin.success || !begin.data?.flow_token) {
+        if (
+          isFlowExpiredResponse(begin as { code?: unknown; message?: unknown })
+        ) {
+          toast.error(t('Verification flow expired'))
+          finishLoginFlow()
+          redirectToLogin()
+          return
+        }
         throw new Error(begin.message || t('Verification failed'))
       }
 
@@ -208,6 +233,14 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
         assertion
       )
       if (!finish.success || !finish.data) {
+        if (
+          isFlowExpiredResponse(finish as { code?: unknown; message?: unknown })
+        ) {
+          toast.error(t('Verification flow expired'))
+          finishLoginFlow()
+          redirectToLogin()
+          return
+        }
         throw new Error(finish.message || t('Verification failed'))
       }
 
