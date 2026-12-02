@@ -25,8 +25,9 @@ import { Dialog } from '@/components/dialog'
 import { PasswordInput } from '@/components/password-input'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { useRequestProof } from '@/features/auth/secure-verification'
 
-import { updateUserProfile } from '../../api'
+import { changeAccountPassword } from '../../api'
 
 // ============================================================================
 // Change Password Dialog Component
@@ -44,6 +45,7 @@ export function ChangePasswordDialog({
   username,
 }: ChangePasswordDialogProps) {
   const { t } = useTranslation()
+  const requestProof = useRequestProof()
   const [loading, setLoading] = useState(false)
   const [formData, setFormData] = useState({
     originalPassword: '',
@@ -85,11 +87,17 @@ export function ChangePasswordDialog({
     }
 
     try {
+      const proof = await requestProof({ scope: 'account.password.change' })
+      if (!proof) return
+
       setLoading(true)
-      const response = await updateUserProfile({
-        original_password: formData.originalPassword,
-        password: formData.newPassword,
-      })
+      const response = await changeAccountPassword(
+        {
+          original_password: formData.originalPassword,
+          password: formData.newPassword,
+        },
+        proof.proof_token
+      )
 
       if (response.success) {
         toast.success(t('Password changed successfully'))

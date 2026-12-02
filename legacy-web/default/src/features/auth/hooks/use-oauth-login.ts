@@ -95,8 +95,8 @@ export function useOAuthLogin(status: SystemStatus | null) {
 
     try {
       await resetSession()
-      const state = await getOAuthState()
-      if (!state) {
+      const authorization = await getOAuthState('github')
+      if (!authorization) {
         toast.error(t('Failed to initialize OAuth'))
         if (githubTimeoutRef.current) {
           clearTimeout(githubTimeoutRef.current)
@@ -107,7 +107,9 @@ export function useOAuthLogin(status: SystemStatus | null) {
         return
       }
 
-      const url = buildGitHubOAuthUrl(status.github_client_id, state)
+      const url =
+        authorization.authorizationUrl ??
+        buildGitHubOAuthUrl(status.github_client_id, authorization.state)
       window.open(url, '_self')
     } catch {
       toast.error(t('Failed to start GitHub login'))
@@ -126,13 +128,15 @@ export function useOAuthLogin(status: SystemStatus | null) {
     setIsLoading(true)
     try {
       await resetSession()
-      const state = await getOAuthState()
-      if (!state) {
+      const authorization = await getOAuthState('discord')
+      if (!authorization) {
         toast.error(t('Failed to initialize OAuth'))
         return
       }
 
-      const url = buildDiscordOAuthUrl(status.discord_client_id, state)
+      const url =
+        authorization.authorizationUrl ??
+        buildDiscordOAuthUrl(status.discord_client_id, authorization.state)
       window.open(url, '_self')
     } catch {
       toast.error(t('Failed to start Discord login'))
@@ -147,17 +151,19 @@ export function useOAuthLogin(status: SystemStatus | null) {
     setIsLoading(true)
     try {
       await resetSession()
-      const state = await getOAuthState()
-      if (!state) {
+      const authorization = await getOAuthState('oidc')
+      if (!authorization) {
         toast.error(t('Failed to initialize OAuth'))
         return
       }
 
-      const url = buildOIDCOAuthUrl(
-        status.oidc_authorization_endpoint,
-        status.oidc_client_id,
-        state
-      )
+      const url =
+        authorization.authorizationUrl ??
+        buildOIDCOAuthUrl(
+          status.oidc_authorization_endpoint,
+          status.oidc_client_id,
+          authorization.state
+        )
       window.open(url, '_self')
     } catch {
       toast.error(t('Failed to start OIDC login'))
@@ -172,13 +178,15 @@ export function useOAuthLogin(status: SystemStatus | null) {
     setIsLoading(true)
     try {
       await resetSession()
-      const state = await getOAuthState()
-      if (!state) {
+      const authorization = await getOAuthState('linuxdo')
+      if (!authorization) {
         toast.error(t('Failed to initialize OAuth'))
         return
       }
 
-      const url = buildLinuxDOOAuthUrl(status.linuxdo_client_id, state)
+      const url =
+        authorization.authorizationUrl ??
+        buildLinuxDOOAuthUrl(status.linuxdo_client_id, authorization.state)
       window.open(url, '_self')
     } catch {
       toast.error(t('Failed to start LinuxDO login'))
@@ -197,8 +205,8 @@ export function useOAuthLogin(status: SystemStatus | null) {
     setIsLoading(true)
     try {
       await resetSession()
-      const state = await getOAuthState()
-      if (!state) {
+      const authorization = await getOAuthState(provider.slug)
+      if (!authorization) {
         toast.error(t('Failed to initialize OAuth'))
         return
       }
@@ -208,12 +216,12 @@ export function useOAuthLogin(status: SystemStatus | null) {
       url.searchParams.set('client_id', provider.client_id)
       url.searchParams.set('redirect_uri', redirectUri)
       url.searchParams.set('response_type', 'code')
-      url.searchParams.set('state', state)
+      url.searchParams.set('state', authorization.state)
       if (provider.scopes) {
         url.searchParams.set('scope', provider.scopes)
       }
 
-      window.open(url.toString(), '_self')
+      window.open(authorization.authorizationUrl ?? url.toString(), '_self')
     } catch {
       toast.error(
         t('Failed to start {{provider}} login', { provider: provider.name })

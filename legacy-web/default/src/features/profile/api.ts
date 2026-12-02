@@ -115,18 +115,61 @@ export async function sendEmailVerification(
 }
 
 /**
- * Bind email account
+ * Change the account password. rc51 requires a one-time security proof for
+ * every password change (scope account.password.change / account.password.set).
  */
-export async function bindEmail(
-  email: string,
-  code: string,
-  proofToken?: string
+export async function changeAccountPassword(
+  data: { original_password?: string; password: string },
+  proofToken: string
 ): Promise<ApiResponse> {
-  const res = await api.post(
-    '/api/oauth/email/bind',
-    { email, code },
+  const res = await api.put(
+    '/api/user/self',
+    data,
     withProofHeader(proofToken)
   )
+  return res.data
+}
+
+/**
+ * Step 1 of email binding: the only step that needs a security proof.
+ * The proof context must be exactly { provider: 'email', email }.
+ */
+export async function startEmailBinding(
+  email: string,
+  proofToken: string
+): Promise<ApiResponse> {
+  const res = await api.post(
+    '/api/oauth/email/bind/start',
+    { email },
+    withProofHeader(proofToken)
+  )
+  return res.data
+}
+
+/** Step 2: resend a code using the flow token from step 1. */
+export async function resendEmailBinding(
+  flowToken: string
+): Promise<ApiResponse> {
+  const res = await api.post('/api/oauth/email/bind/resend', {
+    flow_token: flowToken,
+  })
+  return res.data
+}
+
+/**
+ * Step 3: finish binding. The flow token carries the original authorization,
+ * so no proof header is needed here.
+ */
+export async function bindEmail(
+  flowToken: string,
+  newCode: string,
+  oldCode: string
+): Promise<ApiResponse> {
+  const res = await api.post('/api/oauth/email/bind', {
+    flow_token: flowToken,
+    new_code: newCode,
+    old_code: oldCode,
+  })
   return res.data
 }
 

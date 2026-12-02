@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { api } from './api'
+import { api, withProofHeader } from './api'
 
 // ============================================================================
 // OAuth URL Builders
@@ -73,22 +73,46 @@ export function buildLinuxDOOAuthUrl(clientId: string, state: string): string {
 // OAuth Helper Functions
 // ============================================================================
 
+export interface OAuthAuthorization {
+  state: string
+  /** Only Telegram gets a ready-made URL from the backend. */
+  authorizationUrl?: string
+}
+
 /**
- * Get OAuth state token
- * Includes affiliate code from localStorage if available
+ * Get the one-time OAuth state from rc51. The backend accepts only POST with
+ * the provider in the body; binding also needs `intent: 'bind'` and a proof.
  */
-export async function getOAuthState(): Promise<string | null> {
+export async function getOAuthState(
+  provider: string,
+  intent: 'login' | 'bind' | 'verify' = 'login',
+  proofToken?: string
+): Promise<OAuthAuthorization | null> {
   try {
-    let path = '/api/oauth/state'
-    const affCode = localStorage.getItem('aff')
-    if (affCode && affCode.length > 0) {
-      path += `?aff=${affCode}`
+    const aff =
+      intent === 'login' ? (localStorage.getItem('aff') ?? '') : ''
+    const res = await api.post(
+      '/api/oauth/state',
+      {
+        provider,
+        intent,
+        aff: aff || undefined,
+      },
+      {
+        skipAuthRefresh: intent === 'login',
+        ...withProofHeader(proofToken),
+      }
+    )
+    if (!res.data?.success) return null
+    if (typeof res.data.data === 'string') {
+      return { state: res.data.data }
     }
-    const res = await api.get(path)
-    if (res.data.success) {
-      return res.data.data
+    const flowToken = res.data.data?.flow_token
+    if (typeof flowToken !== 'string') return null
+    return {
+      state: flowToken,
+      authorizationUrl: res.data.data?.authorization_url,
     }
-    return null
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error('Failed to get OAuth state:', error)
@@ -96,25 +120,35 @@ export async function getOAuthState(): Promise<string | null> {
   }
 }
 
+type OAuthIntent = 'login' | 'bind'
+
 /**
  * Handle GitHub OAuth binding/login
  */
-export async function handleGitHubOAuth(clientId: string): Promise<void> {
-  const state = await getOAuthState()
-  if (!state) return
+export async function handleGitHubOAuth(
+  clientId: string,
+  intent: OAuthIntent = 'login',
+  proofToken?: string
+): Promise<void> {
+  const auth = await getOAuthState('github', intent, proofToken)
+  if (!auth) return
 
-  const url = buildGitHubOAuthUrl(clientId, state)
+  const url = auth.authorizationUrl ?? buildGitHubOAuthUrl(clientId, auth.state)
   window.open(url, '_blank')
 }
 
 /**
  * Handle Discord OAuth binding/login
  */
-export async function handleDiscordOAuth(clientId: string): Promise<void> {
-  const state = await getOAuthState()
-  if (!state) return
+export async function handleDiscordOAuth(
+  clientId: string,
+  intent: OAuthIntent = 'login',
+  proofToken?: string
+): Promise<void> {
+  const auth = await getOAuthState('discord', intent, proofToken)
+  if (!auth) return
 
-  const url = buildDiscordOAuthUrl(clientId, state)
+  const url = auth.authorizationUrl ?? buildDiscordOAuthUrl(clientId, auth.state)
   window.open(url, '_blank')
 }
 
@@ -123,22 +157,30 @@ export async function handleDiscordOAuth(clientId: string): Promise<void> {
  */
 export async function handleOIDCOAuth(
   authUrl: string,
-  clientId: string
+  clientId: string,
+  intent: OAuthIntent = 'login',
+  proofToken?: string
 ): Promise<void> {
-  const state = await getOAuthState()
-  if (!state) return
+  const auth = await getOAuthState('oidc', intent, proofToken)
+  if (!auth) return
 
-  const url = buildOIDCOAuthUrl(authUrl, clientId, state)
+  const url =
+    auth.authorizationUrl ?? buildOIDCOAuthUrl(authUrl, clientId, auth.state)
   window.open(url, '_blank')
 }
 
 /**
  * Handle LinuxDO OAuth binding/login
  */
-export async function handleLinuxDOOAuth(clientId: string): Promise<void> {
-  const state = await getOAuthState()
-  if (!state) return
+export async function handleLinuxDOOAuth(
+  clientId: string,
+  intent: OAuthIntent = 'login',
+  proofToken?: string
+): Promise<void> {
+  const auth = await getOAuthState('linuxdo', intent, proofToken)
+  if (!auth) return
 
-  const url = buildLinuxDOOAuthUrl(clientId, state)
+  const url =
+    auth.authorizationUrl ?? buildLinuxDOOAuthUrl(clientId, auth.state)
   window.open(url, '_blank')
 }

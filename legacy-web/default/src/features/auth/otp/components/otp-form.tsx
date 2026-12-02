@@ -48,16 +48,13 @@ import {
   BACKUP_CODE_LENGTH,
 } from '@/features/auth/constants'
 import { useAuthRedirect } from '@/features/auth/hooks/use-auth-redirect'
-import { saveUserId } from '@/features/auth/lib/storage'
 import {
   isValidOTP,
   isValidBackupCode,
   formatBackupCode,
   cleanBackupCode,
 } from '@/features/auth/lib/validation'
-import type { User } from '@/features/users/types'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/auth-store'
 
 type OtpFormProps = React.HTMLAttributes<HTMLFormElement>
 
@@ -66,8 +63,7 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [useBackupCode, setUseBackupCode] = useState(false)
 
-  const { auth } = useAuthStore()
-  const { redirectToLogin } = useAuthRedirect()
+  const { handleLoginSuccess, redirectToLogin } = useAuthRedirect()
 
   const form = useForm<z.infer<typeof otpFormSchema>>({
     resolver: zodResolver(otpFormSchema),
@@ -90,33 +86,33 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
       }
     }
 
+    const flowToken = sessionStorage.getItem('pending_login_flow_token')
+    if (!flowToken) {
+      toast.error(t('Verification flow expired'))
+      redirectToLogin()
+      return
+    }
+
     setIsLoading(true)
     try {
       // Remove all hyphens from backup code before sending to backend
       const code = useBackupCode ? cleanBackupCode(data.otp) : data.otp
-      const res = await login2fa({ code })
+      const res = await login2fa({ code, flow_token: flowToken })
 
       if (!res.success) {
         toast.error(res.message || t('Invalid code'))
         return
       }
 
-      // Handle user data from 2FA login response
-      const userData = res.data
-      if (!userData) {
+      if (!res.data) {
         throw new Error('No user data received from login')
       }
 
-      // Update auth store
-      auth.setUser(userData as User)
-
-      // Store user ID in localStorage for compatibility
-      if (userData.id) {
-        saveUserId(userData.id)
-      }
-
+      sessionStorage.removeItem('pending_login_flow_token')
+      const redirectTo = sessionStorage.getItem('pending_login_redirect_to')
+      sessionStorage.removeItem('pending_login_redirect_to')
+      await handleLoginSuccess(res.data, redirectTo || undefined)
       toast.success(t('Signed in'))
-      redirectToLogin() // This will redirect to dashboard via the redirect logic
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('2FA verification error:', error)

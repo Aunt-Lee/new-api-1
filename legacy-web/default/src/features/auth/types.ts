@@ -16,8 +16,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { User } from '@/features/users/types'
-
 // ============================================================================
 // API Payloads
 // ============================================================================
@@ -26,10 +24,14 @@ export interface LoginPayload {
   username: string
   password: string
   turnstile?: string
+  /** Whether the backend requires the password to be encrypted first. */
+  passwordEncryptionEnabled?: boolean
 }
 
+/** rc51 requires the one-time flow token issued by the login challenge. */
 export interface TwoFAPayload {
   code: string
+  flow_token: string
 }
 
 export interface RegisterPayload {
@@ -64,6 +66,12 @@ export interface LoginResponse {
   success: boolean
   message: string
   data?: {
+    /** rc51 login challenge — require_2fa does not exist on the backend. */
+    require_verification?: boolean
+    flow_token?: string
+    expires_at?: number
+    methods?: Array<{ method: string; available: boolean; reason?: string }>
+    /** Legacy field, kept only for reading older cached responses. */
     require_2fa?: boolean
     id?: number
     // rc51 auth bundle — must be persisted so business APIs get a Bearer token
@@ -79,7 +87,8 @@ export interface LoginResponse {
 export interface Login2FAResponse {
   success: boolean
   message: string
-  data?: User
+  /** rc51 returns the same auth bundle as password login, not a bare user. */
+  data?: unknown
 }
 
 export interface ApiResponse {

@@ -108,40 +108,48 @@ export function useSecureVerification(
       const { preferredMethod, title, description, operation } = config
       const availableMethods = await fetchVerificationMethods()
 
-      // When the user has no 2FA/Passkey enrolled yet, the backend still
-      // accepts account-password verification for most scopes. Ask it which
-      // methods it actually grants for this operation instead of dead-ending.
-      let hasPassword = false
-      if (!availableMethods.has2FA && !availableMethods.hasPasskey) {
-        if (operation?.scope) {
-          const requirements = await getVerificationRequirements(
-            operation.scope
-          )
-          hasPassword = Boolean(
-            requirements?.methods?.some(
-              (option) => option.method === 'password' && option.available
-            )
-          )
+      // The backend is the authority on which factors are usable for this
+      // exact scope. Profile flags can be stale (2FA locked, Passkey disabled,
+      // no password set), so consult /api/verify/methods whenever possible.
+      const requirements = operation?.scope
+        ? await getVerificationRequirements(operation.scope)
+        : null
+      let resolvedMethods: VerificationMethods
+      if (requirements?.methods?.length) {
+        const available = new Set(
+          requirements.methods
+            .filter((option) => option.available)
+            .map((option) => option.method)
+        )
+        resolvedMethods = {
+          has2FA: available.has('2fa'),
+          hasPasskey:
+            available.has('passkey') && availableMethods.passkeySupported,
+          passkeySupported: availableMethods.passkeySupported,
+          hasPassword: available.has('password'),
         }
-        if (!hasPassword) {
-          toast.error(
-            i18next.t(
-              'Please enable Two-factor Authentication or Passkey before proceeding'
-            )
-          )
-          onError?.(
-            new Error(
-              'No verification methods available. Enable 2FA or Passkey to continue.'
-            )
-          )
-          return false
-        }
+      } else {
+        resolvedMethods = { ...availableMethods, hasPassword: false }
       }
 
-      const resolvedMethods: VerificationMethods = {
-        ...availableMethods,
-        hasPassword,
+      if (
+        !resolvedMethods.has2FA &&
+        !resolvedMethods.hasPasskey &&
+        !resolvedMethods.hasPassword
+      ) {
+        toast.error(
+          i18next.t(
+            'Please enable Two-factor Authentication or Passkey before proceeding'
+          )
+        )
+        onError?.(
+          new Error(
+            'No verification methods available. Enable 2FA or Passkey to continue.'
+          )
+        )
+        return false
       }
+
       setMethods(resolvedMethods)
 
       let defaultMethod: VerificationMethod | null = preferredMethod ?? null

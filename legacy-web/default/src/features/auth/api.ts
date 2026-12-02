@@ -18,6 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { api, withProofHeader } from '@/lib/api'
 
+import {
+  clearPasswordEncryptionCache,
+  encryptPassword,
+} from './lib/password-encryption'
+
 import type {
   LoginPayload,
   LoginResponse,
@@ -38,19 +43,36 @@ import type {
 // User login with username and password
 export async function login(payload: LoginPayload) {
   const turnstile = payload.turnstile ?? ''
-  const res = await api.post<LoginResponse>(
-    `/api/user/login?turnstile=${turnstile}`,
-    {
-      username: payload.username,
-      password: payload.password,
+  try {
+    const passwordFields = payload.passwordEncryptionEnabled
+      ? await encryptPassword(payload.password)
+      : { password: payload.password }
+    const res = await api.post<LoginResponse>(
+      `/api/user/login?turnstile=${turnstile}`,
+      {
+        username: payload.username,
+        ...passwordFields,
+      },
+      { skipAuthRefresh: true }
+    )
+    if (payload.passwordEncryptionEnabled && !res.data?.success) {
+      clearPasswordEncryptionCache()
     }
-  )
-  return res.data
+    return res.data
+  } catch (error) {
+    if (payload.passwordEncryptionEnabled) {
+      clearPasswordEncryptionCache()
+    }
+    throw error
+  }
 }
 
-// Two-factor authentication login
+// Two-factor authentication login — the backend requires the flow token
+// returned by the login challenge.
 export async function login2fa(payload: TwoFAPayload) {
-  const res = await api.post<Login2FAResponse>('/api/user/login/2fa', payload)
+  const res = await api.post<Login2FAResponse>('/api/user/login/2fa', payload, {
+    skipAuthRefresh: true,
+  })
   return res.data
 }
 
@@ -85,13 +107,48 @@ export async function githubOAuthStart(clientId: string, state: string) {
   window.open(url)
 }
 
-// Get OAuth state for CSRF protection
-export async function getOAuthState(): Promise<string> {
+export interface OAuthAuthorization {
+  state: string
+  /** Only Telegram gets a ready-made URL from the backend. */
+  authorizationUrl?: string
+}
+
+/**
+ * Start an OAuth flow. rc51 accepts only POST /api/oauth/state with the
+ * provider in the body, and returns a one-time flow token as the state.
+ * Binding an account additionally needs `intent: 'bind'` and a security proof.
+ */
+export async function getOAuthState(
+  provider: string,
+  intent: 'login' | 'bind' | 'verify' = 'login',
+  proofToken?: string
+): Promise<OAuthAuthorization | null> {
   const aff =
-    typeof window !== 'undefined' ? (localStorage.getItem('aff') ?? '') : ''
-  const res = await api.get('/api/oauth/state', { params: { aff } })
-  if (res.data?.success) return res.data.data
-  return ''
+    intent === 'login' && typeof window !== 'undefined'
+      ? (localStorage.getItem('aff') ?? '')
+      : ''
+  const res = await api.post(
+    '/api/oauth/state',
+    {
+      provider,
+      intent,
+      aff: aff || undefined,
+    },
+    {
+      skipAuthRefresh: intent === 'login',
+      ...withProofHeader(proofToken),
+    }
+  )
+  if (!res.data?.success) return null
+  if (typeof res.data.data === 'string') {
+    return { state: res.data.data }
+  }
+  const flowToken = res.data.data?.flow_token
+  if (typeof flowToken !== 'string') return null
+  return {
+    state: flowToken,
+    authorizationUrl: res.data.data?.authorization_url,
+  }
 }
 
 // WeChat login by authorization code

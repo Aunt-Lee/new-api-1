@@ -79,6 +79,10 @@ export function UserAuthForm({
     (status?.password_login_enabled ??
       status?.data?.password_login_enabled ??
       true) !== false
+  const passwordEncryptionEnabled = Boolean(
+    status?.password_login_encryption_enabled ??
+      status?.data?.password_login_encryption_enabled
+  )
   const {
     isTurnstileEnabled,
     turnstileSiteKey,
@@ -157,10 +161,20 @@ export function UserAuthForm({
         username: data.username,
         password: data.password,
         turnstile: turnstileToken,
+        passwordEncryptionEnabled,
       })
 
       if (res.success) {
-        if (res.data?.require_2fa) {
+        // rc51 issues a one-time flow token instead of the old require_2fa flag.
+        if (res.data?.require_verification && res.data.flow_token) {
+          sessionStorage.setItem(
+            'pending_login_flow_token',
+            res.data.flow_token
+          )
+          sessionStorage.setItem(
+            'pending_login_redirect_to',
+            redirectTo || '/dashboard'
+          )
           redirectTo2FA()
           return
         }

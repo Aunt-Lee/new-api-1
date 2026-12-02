@@ -93,6 +93,26 @@ export function AccountBindingsTab({
     fetchCustomBindings()
   }, [fetchCustomBindings])
 
+  /**
+   * rc51 requires intent 'bind' plus a one-time proof for third-party account
+   * binding. The old handlers always used the login flow, which the backend
+   * rejects (or would treat as a sign-in attempt).
+   */
+  const bindOAuthAccount = useCallback(
+    async (
+      provider: string,
+      start: (proofToken: string) => Promise<void>
+    ) => {
+      const proof = await requestProof({
+        scope: 'account.binding.bind',
+        context: { provider },
+      })
+      if (!proof) return
+      await start(proof.proof_token)
+    },
+    [requestProof]
+  )
+
   const handleUnbindCustom = async () => {
     if (!unbindTarget) return
     const providerId = Number(unbindTarget.provider_id)
@@ -196,8 +216,11 @@ export function AccountBindingsTab({
         ),
         isEnabled: status?.github_oauth || false,
         onBind: () => {
-          if (status?.github_client_id) {
-            handleGitHubOAuth(status.github_client_id)
+          const clientId = status?.github_client_id
+          if (clientId) {
+            void bindOAuthAccount('github', (proofToken) =>
+              handleGitHubOAuth(clientId, 'bind', proofToken)
+            )
           }
         },
       },
@@ -213,8 +236,11 @@ export function AccountBindingsTab({
         ),
         isEnabled: status?.discord_oauth || false,
         onBind: () => {
-          if (status?.discord_client_id) {
-            handleDiscordOAuth(status.discord_client_id)
+          const clientId = status?.discord_client_id
+          if (clientId) {
+            void bindOAuthAccount('discord', (proofToken) =>
+              handleDiscordOAuth(clientId, 'bind', proofToken)
+            )
           }
         },
       },
@@ -230,10 +256,11 @@ export function AccountBindingsTab({
         ),
         isEnabled: status?.oidc_enabled || false,
         onBind: () => {
-          if (status?.oidc_authorization_endpoint && status?.oidc_client_id) {
-            handleOIDCOAuth(
-              status.oidc_authorization_endpoint,
-              status.oidc_client_id
+          const authUrl = status?.oidc_authorization_endpoint
+          const clientId = status?.oidc_client_id
+          if (authUrl && clientId) {
+            void bindOAuthAccount('oidc', (proofToken) =>
+              handleOIDCOAuth(authUrl, clientId, 'bind', proofToken)
             )
           }
         },
@@ -263,8 +290,11 @@ export function AccountBindingsTab({
         ),
         isEnabled: status?.linuxdo_oauth || false,
         onBind: () => {
-          if (status?.linuxdo_client_id) {
-            handleLinuxDOOAuth(status.linuxdo_client_id)
+          const clientId = status?.linuxdo_client_id
+          if (clientId) {
+            void bindOAuthAccount('linuxdo', (proofToken) =>
+              handleLinuxDOOAuth(clientId, 'bind', proofToken)
+            )
           }
         },
       },

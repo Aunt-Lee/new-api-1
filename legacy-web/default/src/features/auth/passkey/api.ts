@@ -77,22 +77,3 @@ export async function finishPasskeyLogin(
   )
   return res.data
 }
-
-export async function beginPasskeyVerification(): Promise<
-  ApiResponse<PasskeyOptionsPayload>
-> {
-  const res = await api.post<ApiResponse<PasskeyOptionsPayload>>(
-    '/api/user/passkey/verify/begin'
-  )
-  return res.data
-}
-
-export async function finishPasskeyVerification(
-  payload: Record<string, unknown>
-): Promise<ApiResponse> {
-  const res = await api.post<ApiResponse>(
-    '/api/user/passkey/verify/finish',
-    payload
-  )
-  return res.data
-}

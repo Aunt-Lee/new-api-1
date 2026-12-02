@@ -28,7 +28,17 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useCountdown } from '@/hooks/use-countdown'
 
-import { sendEmailVerification, bindEmail } from '../../api'
+import {
+  bindEmail,
+  resendEmailBinding,
+  startEmailBinding,
+} from '../../api'
+
+interface EmailBindingFlowResponse {
+  flow_token?: string
+  old_email_required?: boolean
+  resend_at?: number
+}
 
 // ============================================================================
 // Email Bind Dialog Component
@@ -53,6 +63,9 @@ export function EmailBindDialog({
   const [sendingCode, setSendingCode] = useState(false)
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
+  const [flowToken, setFlowToken] = useState('')
+  const [oldEmailRequired, setOldEmailRequired] = useState(false)
+  const [oldCode, setOldCode] = useState('')
   const {
     secondsLeft,
     isActive,
@@ -62,6 +75,20 @@ export function EmailBindDialog({
     initialSeconds: 60,
   })
 
+  const applyFlow = (response: EmailBindingFlowResponse) => {
+    if (!response.flow_token) {
+      throw new Error(t('Verification flow expired'))
+    }
+    setFlowToken(response.flow_token)
+    setOldEmailRequired(Boolean(response.old_email_required))
+    setCode('')
+    setOldCode('')
+    const wait = response.resend_at
+      ? Math.max(1, Math.ceil(response.resend_at - Date.now() / 1000))
+      : 60
+    startCountdown(wait)
+  }
+
   const handleSendCode = async () => {
     if (!email || !email.includes('@')) {
       toast.error(t('Please enter a valid email address'))
@@ -70,44 +97,92 @@ export function EmailBindDialog({
 
     try {
       setSendingCode(true)
-      const response = await sendEmailVerification(email)
+      const normalizedEmail = email.trim().toLowerCase()
+      const proof = await requestProof({
+        scope: 'account.binding.bind',
+        context: { provider: 'email', email: normalizedEmail },
+      })
+      if (!proof) return
 
-      if (response.success) {
-        toast.success(t('Verification code sent! Please check your email.'))
-        startCountdown()
-      } else {
+      const response = await startEmailBinding(
+        normalizedEmail,
+        proof.proof_token
+      )
+      if (!response.success) {
         toast.error(response.message || t('Failed to send verification code'))
+        return
       }
-    } catch (_error) {
-      toast.error(t('Failed to send verification code'))
+      applyFlow((response.data ?? {}) as EmailBindingFlowResponse)
+      toast.success(t('Verification code sent! Please check your email.'))
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t('Failed to send verification code')
+      )
     } finally {
       setSendingCode(false)
     }
   }
 
+  const handleResend = async () => {
+    if (!flowToken) return
+    try {
+      setSendingCode(true)
+      const response = await resendEmailBinding(flowToken)
+      if (!response.success) {
+        toast.error(response.message || t('Failed to send verification code'))
+        return
+      }
+      applyFlow((response.data ?? {}) as EmailBindingFlowResponse)
+      toast.success(t('Verification code sent! Please check your email.'))
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t('Failed to send verification code')
+      )
+    } finally {
+      setSendingCode(false)
+    }
+  }
+
+  const resetForm = () => {
+    setEmail('')
+    setCode('')
+    setOldCode('')
+    setFlowToken('')
+    setOldEmailRequired(false)
+    resetCountdown()
+  }
+
   const handleBind = async () => {
-    if (!email || !code) {
+    if (!flowToken) {
+      toast.error(t('Verification flow expired'))
+      return
+    }
+    if (!code.trim()) {
       toast.error(t('Please enter email and verification code'))
+      return
+    }
+    if (oldEmailRequired && !oldCode.trim()) {
+      toast.error(t('Please enter the verification code'))
       return
     }
 
     try {
-      const proof = await requestProof({
-        scope: 'account.binding.bind',
-        context: { provider: 'email', email: email.trim() },
-      })
-      if (!proof) return
       setLoading(true)
-      const response = await bindEmail(email, code, proof.proof_token)
+      const response = await bindEmail(
+        flowToken,
+        code.trim(),
+        oldEmailRequired ? oldCode.trim() : ''
+      )
 
       if (response.success) {
         toast.success(t('Email bound successfully!'))
         onOpenChange(false)
         onSuccess()
-        // Reset form
-        setEmail('')
-        setCode('')
-        resetCountdown()
+        resetForm()
       } else {
         toast.error(response.message || t('Failed to bind email'))
       }
@@ -121,13 +196,17 @@ export function EmailBindDialog({
   const handleOpenChange = (open: boolean) => {
     if (!loading) {
       onOpenChange(open)
-      if (!open) {
-        // Reset form when closing
-        setEmail('')
-        setCode('')
-        resetCountdown()
-      }
+      if (!open) resetForm()
     }
+  }
+
+  const getSendButtonLabel = () => {
+    if (isActive) {
+      return t('Resend in {{seconds}}s', { seconds: secondsLeft })
+    }
+    if (sendingCode) return t('Sending...')
+    if (flowToken) return t('Resend codes')
+    return t('Send')
   }
 
   return (
@@ -158,7 +237,12 @@ export function EmailBindDialog({
           <Button
             type='button'
             onClick={handleBind}
-            disabled={loading || !email || !code}
+            disabled={
+              loading ||
+              !flowToken ||
+              !code.trim() ||
+              (oldEmailRequired && !oldCode.trim())
+            }
           >
             {loading && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}
             {loading ? t('Binding...') : t('Bind Email')}
@@ -193,17 +277,34 @@ export function EmailBindDialog({
             <Button
               type='button'
               variant='outline'
-              onClick={handleSendCode}
+              onClick={flowToken ? handleResend : handleSendCode}
               disabled={sendingCode || isActive || !email}
             >
-              {isActive
-                ? `${secondsLeft}s`
-                : sendingCode
-                  ? t('Sending...')
-                  : t('Send')}
+              {getSendButtonLabel()}
             </Button>
           </div>
         </div>
+
+        {oldEmailRequired && (
+          <div className='space-y-2'>
+            <Label htmlFor='oldCode'>{t('Verification Code')}</Label>
+            <p className='text-muted-foreground text-xs'>
+              {currentEmail
+                ? t('Current email: {{email}}. Enter a new email to change.', {
+                    email: currentEmail,
+                  })
+                : t('Please enter the verification code')}
+            </p>
+            <Input
+              id='oldCode'
+              value={oldCode}
+              onChange={(e) => setOldCode(e.target.value)}
+              placeholder={t('Enter code')}
+              disabled={loading}
+              maxLength={6}
+            />
+          </div>
+        )}
       </div>
     </Dialog>
   )

@@ -23,6 +23,10 @@ import {
   isPasskeySupported as detectPasskeySupport,
 } from '@/lib/passkey'
 
+import {
+  clearPasswordEncryptionCache,
+  encryptPassword,
+} from '../lib/password-encryption'
 import { getPasskeyStatus } from '../passkey'
 import type {
   SecurityProof,
@@ -165,22 +169,35 @@ async function verifyPassword(
     throw new Error('Please enter your password')
   }
 
-  const res = await api.post('/api/verify', {
-    method: 'password',
-    scope: operation.scope,
-    ...(operation.context ? { context: operation.context } : {}),
-    password: trimmed,
-  })
+  // rc51 can require the password to be encrypted for /api/verify as well.
+  // Ask the backend for the current policy instead of always sending plaintext.
+  const requirements = await getVerificationRequirements(operation.scope)
+  const encrypted = Boolean(requirements?.password_encryption_enabled)
+  const passwordFields = encrypted
+    ? await encryptPassword(trimmed)
+    : { password: trimmed }
 
-  if (!res.data?.success) {
-    throw new Error(res.data?.message || 'Verification failed')
+  try {
+    const res = await api.post('/api/verify', {
+      method: 'password',
+      scope: operation.scope,
+      ...(operation.context ? { context: operation.context } : {}),
+      ...passwordFields,
+    })
+
+    if (!res.data?.success) {
+      throw new Error(res.data?.message || 'Verification failed')
+    }
+
+    return assertProof(
+      res.data?.data as SecurityProof | undefined,
+      operation,
+      'password'
+    )
+  } catch (error) {
+    if (encrypted) clearPasswordEncryptionCache()
+    throw error
   }
-
-  return assertProof(
-    res.data?.data as SecurityProof | undefined,
-    operation,
-    'password'
-  )
 }
 
 /**
