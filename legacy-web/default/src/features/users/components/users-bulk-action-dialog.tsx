@@ -23,7 +23,7 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useRequestProof } from '@/features/auth/secure-verification'
 
-import { deleteUser, manageUser } from '../api'
+import { batchManageUsers } from '../api'
 import type { User } from '../types'
 import { useUsers } from './users-provider'
 
@@ -87,28 +87,30 @@ export function UsersBulkActionDialog(props: UsersBulkActionDialogProps) {
     setIsProcessing(true)
     let succeeded = 0
 
-    for (const user of props.users) {
-      try {
-        // rc51 proofs are single-use and context-bound to one user, so each
-        // target requires its own verification.
-        const proof = await requestProof(
-          action === 'delete'
-            ? { scope: 'admin.user.delete', context: { user_id: user.id } }
-            : {
-                scope: 'admin.user.manage',
-                context: { user_id: user.id, action },
-              }
+    try {
+      // One verification covers the whole batch: the backend binds the full
+      // ID list into the proof context (admin.user.batch_* scopes).
+      const userIds = props.users.map((user) => user.id)
+      const proof = await requestProof(
+        action === 'delete'
+          ? { scope: 'admin.user.batch_delete', context: { user_ids: userIds } }
+          : {
+              scope: 'admin.user.batch_manage',
+              context: { user_ids: userIds, action },
+            }
+      )
+      if (proof) {
+        const result = await batchManageUsers(
+          action,
+          userIds,
+          proof.proof_token
         )
-        if (!proof) break
-        // Delete uses its own endpoint; status changes go through manage.
-        const result =
-          action === 'delete'
-            ? await deleteUser(user.id, proof.proof_token)
-            : await manageUser(user.id, action, proof.proof_token)
-        if (result.success) succeeded += 1
-      } catch {
-        // Continue with the remaining users and report failures in aggregate.
+        if (result.success && result.data) {
+          succeeded = result.data.succeeded ?? 0
+        }
       }
+    } catch {
+      // Report failures in aggregate below.
     }
 
     const failed = props.users.length - succeeded

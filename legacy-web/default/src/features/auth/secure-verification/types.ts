@@ -104,6 +104,8 @@ export type SecurityProofScope =
   | 'admin.user.passkey.reset'
   | 'admin.user.2fa.disable'
   | 'admin.user.binding.clear'
+  | 'admin.user.batch_delete'
+  | 'admin.user.batch_manage'
 
 /** ManageUser actions that change a user's status or role and need step-up. */
 export type AdminUserManageAction = 'disable' | 'enable' | 'promote' | 'demote'
@@ -146,6 +148,11 @@ export type VerificationOperation =
   | {
       scope: 'admin.user.manage'
       context: { user_id: number; action: AdminUserManageAction }
+    }
+  | { scope: 'admin.user.batch_delete'; context: { user_ids: number[] } }
+  | {
+      scope: 'admin.user.batch_manage'
+      context: { user_ids: number[]; action: 'enable' | 'disable' }
     }
   | {
       scope: 'admin.user.binding.clear'

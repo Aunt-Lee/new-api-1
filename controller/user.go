@@ -1240,6 +1240,124 @@ func ManageUser(c *gin.Context) {
 	return
 }
 
+// BatchManageUsers applies one delete/enable/disable action to many users
+// with a single security proof covering the whole ID list.
+func BatchManageUsers(c *gin.Context) {
+	myRole := c.GetInt("role")
+	var req struct {
+		Action  string `json:"action" binding:"required"`
+		UserIDs []int  `json:"user_ids" binding:"required"`
+	}
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+	if req.Action != "delete" && req.Action != "enable" && req.Action != "disable" {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+	ids, ok := service.NormalizeBatchUserIDs(req.UserIDs)
+	if !ok {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+
+	var scope string
+	var context any
+	if req.Action == "delete" {
+		scope = service.VerificationScopeAdminUserBatchDelete
+		context = service.AdminUserBatchDeleteContext{UserIDs: ids}
+	} else {
+		scope = service.VerificationScopeAdminUserBatchManage
+		context = service.AdminUserBatchManageContext{UserIDs: ids, Action: req.Action}
+	}
+	authorization := requireAdminUserProof(c, scope, context)
+	if authorization == nil {
+		return
+	}
+
+	succeeded := 0
+	var failedIDs []int
+	for _, id := range ids {
+		if batchApplyUserAction(c, myRole, id, req.Action, authorization.Method) {
+			succeeded++
+		} else {
+			failedIDs = append(failedIDs, id)
+		}
+	}
+
+	data := gin.H{
+		"succeeded": succeeded,
+		"failed":    len(ids) - succeeded,
+	}
+	if len(failedIDs) > 0 {
+		data["failed_ids"] = failedIDs
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "",
+		"data":    data,
+	})
+}
+
+// batchApplyUserAction runs one target of a batch and reports per-user
+// success. Root accounts and same-or-higher roles are always skipped.
+func batchApplyUserAction(c *gin.Context, myRole int, id int, action string, method string) bool {
+	user, err := model.GetUserById(id, false)
+	if err != nil {
+		return false
+	}
+	if user.Role == common.RoleRootUser || myRole <= user.Role {
+		return false
+	}
+	switch action {
+	case "delete":
+		if _, err := model.HardDeleteUserById(user.Id); err != nil {
+			return false
+		}
+		if err := model.InvalidateUserTokensCache(user.Id); err != nil {
+			common.SysLog(common.LogText("failed to invalidate tokens cache for user %d: %s", user.Id, err.Error()))
+		}
+		recordManageAuditFor(c, user.Id, "user.delete", map[string]any{
+			"username":            user.Username,
+			"id":                  user.Id,
+			"verification_method": method,
+			"batch":               true,
+		})
+	case "disable":
+		user.Status = common.UserStatusDisabled
+		if err := user.Update(false); err != nil {
+			return false
+		}
+		if err := model.InvalidateUserTokensCache(user.Id); err != nil {
+			common.SysLog(common.LogText("failed to invalidate tokens cache for user %d: %s", user.Id, err.Error()))
+		}
+		recordManageAuditFor(c, user.Id, "user.manage", map[string]any{
+			"action":              action,
+			"username":            user.Username,
+			"id":                  user.Id,
+			"verification_method": method,
+			"batch":               true,
+		})
+	case "enable":
+		user.Status = common.UserStatusEnabled
+		if err := user.Update(false); err != nil {
+			return false
+		}
+		if err := model.InvalidateUserTokensCache(user.Id); err != nil {
+			common.SysLog(common.LogText("failed to invalidate tokens cache for user %d: %s", user.Id, err.Error()))
+		}
+		recordManageAuditFor(c, user.Id, "user.manage", map[string]any{
+			"action":              action,
+			"username":            user.Username,
+			"id":                  user.Id,
+			"verification_method": method,
+			"batch":               true,
+		})
+	}
+	return true
+}
+
 type topUpRequest struct {
 	Key string `json:"key"`
 }

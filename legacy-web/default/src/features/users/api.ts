@@ -103,6 +103,20 @@ export async function updateUser(
 /**
  * Delete a single user (hard delete)
  */
+// One proof covers the whole batch (rc51 backend scope admin.user.batch_*).
+export async function batchManageUsers(
+  action: 'delete' | 'enable' | 'disable',
+  userIds: number[],
+  proofToken?: string
+) {
+  const res = await api.post(
+    '/api/user/batch',
+    { action, user_ids: userIds },
+    withProofHeader(proofToken)
+  )
+  return res.data
+}
+
 export async function deleteUser(
   id: number,
   proofToken?: string
