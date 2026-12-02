@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api, withProofHeader } from '@/lib/api'
+import type { LoginSession } from '@/stores/auth-store'
 
 import type {
   ApiResponse,
@@ -218,6 +219,28 @@ export async function unbindCustomOAuth(
     `/api/user/oauth/bindings/${providerId}`,
     withProofHeader(proofToken)
   )
+  return res.data
+}
+
+// ============================================================================
+// Login Session APIs
+// ============================================================================
+
+/** List devices currently signed in to this account. */
+export async function getLoginSessions(): Promise<ApiResponse<LoginSession[]>> {
+  const res = await api.get('/api/user/sessions')
+  return res.data
+}
+
+/** Sign out one device. `sid` is the session id shown in the list. */
+export async function revokeLoginSession(sid: string): Promise<ApiResponse> {
+  const res = await api.delete(`/api/user/sessions/${encodeURIComponent(sid)}`)
+  return res.data
+}
+
+/** Sign out every device except the one making this request. */
+export async function revokeOtherLoginSessions(): Promise<ApiResponse> {
+  const res = await api.post('/api/user/sessions/revoke-others')
   return res.data
 }
 

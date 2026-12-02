@@ -362,17 +362,17 @@ export async function enable2FA(code: string, flowToken?: string) {
   return res.data
 }
 
-// Disable 2FA with verification code (rc51 requires a `2fa.disable` proof)
-export async function disable2FA(code: string, proofToken?: string) {
-  const res = await api.post('/api/user/2fa/disable', { code }, {
+// rc51 requires only a one-time proof for these operations; the password or
+// 2FA code is verified when the proof is issued, not by the business endpoint.
+export async function disable2FA(proofToken?: string) {
+  const res = await api.post('/api/user/2fa/disable', undefined, {
     headers: securityProofHeaders(proofToken),
   })
   return res.data
 }
 
-// Regenerate 2FA backup codes (rc51 requires a `2fa.backup_codes.regenerate` proof)
-export async function regenerate2FABackupCodes(code: string, proofToken?: string) {
-  const res = await api.post('/api/user/2fa/backup_codes', { code }, {
+export async function regenerate2FABackupCodes(proofToken?: string) {
+  const res = await api.post('/api/user/2fa/backup_codes', undefined, {
     headers: securityProofHeaders(proofToken),
   })
   return res.data

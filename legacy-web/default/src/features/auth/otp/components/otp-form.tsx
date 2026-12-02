@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Loader2 } from 'lucide-react'
+import { KeyRound, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -49,11 +49,21 @@ import {
 } from '@/features/auth/constants'
 import { useAuthRedirect } from '@/features/auth/hooks/use-auth-redirect'
 import {
+  beginLoginVerification,
+  finishLoginVerification,
+} from '@/features/auth/passkey'
+import type { LoginChallenge } from '@/features/auth/types'
+import {
   isValidOTP,
   isValidBackupCode,
   formatBackupCode,
   cleanBackupCode,
 } from '@/features/auth/lib/validation'
+import {
+  buildAssertionResult,
+  prepareCredentialRequestOptions,
+  isPasskeySupported,
+} from '@/lib/passkey'
 import { cn } from '@/lib/utils'
 
 type OtpFormProps = React.HTMLAttributes<HTMLFormElement>
@@ -64,6 +74,22 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
   const [useBackupCode, setUseBackupCode] = useState(false)
 
   const { handleLoginSuccess, redirectToLogin } = useAuthRedirect()
+
+  // The login challenge is stashed by every primary login transport. When it
+  // offers Passkey, let the user verify without typing an authenticator code.
+  const challenge = (() => {
+    try {
+      const raw = sessionStorage.getItem('pending_login_challenge')
+      return raw ? (JSON.parse(raw) as LoginChallenge) : null
+    } catch {
+      return null
+    }
+  })()
+  const passkeyAvailable = Boolean(
+    challenge?.methods?.some(
+      (option) => option.method === 'passkey' && option.available
+    )
+  )
 
   const form = useForm<z.infer<typeof otpFormSchema>>({
     resolver: zodResolver(otpFormSchema),
@@ -108,10 +134,8 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
         throw new Error('No user data received from login')
       }
 
-      sessionStorage.removeItem('pending_login_flow_token')
-      const redirectTo = sessionStorage.getItem('pending_login_redirect_to')
-      sessionStorage.removeItem('pending_login_redirect_to')
-      await handleLoginSuccess(res.data, redirectTo || undefined)
+      finishLoginFlow()
+      await handleLoginSuccess(res.data, getPendingRedirect())
       toast.success(t('Signed in'))
     } catch (error) {
       // eslint-disable-next-line no-console
@@ -130,7 +154,77 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
   }
 
   function handleBackToLogin() {
+    finishLoginFlow()
     redirectToLogin()
+  }
+
+  function finishLoginFlow() {
+    sessionStorage.removeItem('pending_login_flow_token')
+    sessionStorage.removeItem('pending_login_challenge')
+    sessionStorage.removeItem('pending_login_redirect_to')
+  }
+
+  function getPendingRedirect(): string | undefined {
+    return sessionStorage.getItem('pending_login_redirect_to') || undefined
+  }
+
+  async function handlePasskeyVerification() {
+    const flowToken = sessionStorage.getItem('pending_login_flow_token')
+    if (!flowToken) {
+      toast.error(t('Verification flow expired'))
+      redirectToLogin()
+      return
+    }
+
+    setIsLoading(true)
+    try {
+      if (!(await isPasskeySupported())) {
+        throw new Error(t('Passkey is not supported on this device'))
+      }
+
+      const begin = await beginLoginVerification(flowToken)
+      if (!begin.success || !begin.data?.flow_token) {
+        throw new Error(begin.message || t('Verification failed'))
+      }
+
+      const credential = (await navigator.credentials.get({
+        publicKey: prepareCredentialRequestOptions(
+          begin.data.options ?? begin.data
+        ),
+      })) as PublicKeyCredential | null
+      if (!credential) {
+        toast.info(t('Passkey verification was cancelled'))
+        return
+      }
+
+      const assertion = buildAssertionResult(credential)
+      if (!assertion) {
+        throw new Error(t('Invalid Passkey response'))
+      }
+
+      const finish = await finishLoginVerification(
+        flowToken,
+        begin.data.flow_token,
+        assertion
+      )
+      if (!finish.success || !finish.data) {
+        throw new Error(finish.message || t('Verification failed'))
+      }
+
+      finishLoginFlow()
+      await handleLoginSuccess(finish.data, getPendingRedirect())
+      toast.success(t('Signed in with Passkey'))
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        toast.info(t('Passkey login was cancelled or timed out'))
+      } else {
+        toast.error(
+          error instanceof Error ? error.message : t('Verification failed')
+        )
+      }
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const isFormValid = useBackupCode
@@ -206,6 +300,19 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
           {isLoading ? <Loader2 className='h-4 w-4 animate-spin' /> : null}
           {t('Verify and Sign In')}
         </Button>
+
+        {passkeyAvailable && (
+          <Button
+            type='button'
+            variant='outline'
+            className='w-full justify-center gap-2'
+            disabled={isLoading}
+            onClick={handlePasskeyVerification}
+          >
+            <KeyRound className='h-4 w-4' />
+            {t('Sign in with Passkey')}
+          </Button>
+        )}
 
         <div className='flex items-center justify-center gap-2 text-sm'>
           <Button

@@ -25,7 +25,6 @@ import { Dialog } from '@/components/dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useRequestProof } from '@/features/auth/secure-verification'
 import { disable2FA } from '@/lib/api'
@@ -48,15 +47,9 @@ export function TwoFADisableDialog({
   const { t } = useTranslation()
   const requestProof = useRequestProof()
   const [loading, setLoading] = useState(false)
-  const [code, setCode] = useState('')
   const [confirmed, setConfirmed] = useState(false)
 
   const handleDisable = async () => {
-    if (!code) {
-      toast.error(t('Please enter your verification code or backup code'))
-      return
-    }
-
     if (!confirmed) {
       toast.error(t('Please confirm that you understand the consequences'))
       return
@@ -66,14 +59,12 @@ export function TwoFADisableDialog({
       const proof = await requestProof({ scope: '2fa.disable' })
       if (!proof) return
       setLoading(true)
-      const response = await disable2FA(code, proof.proof_token)
+      const response = await disable2FA(proof.proof_token)
 
       if (response.success) {
         toast.success(t('Two-factor authentication disabled'))
         onOpenChange(false)
         onSuccess()
-        // Reset
-        setCode('')
         setConfirmed(false)
       } else {
         toast.error(response.message || t('Failed to disable 2FA'))
@@ -87,10 +78,7 @@ export function TwoFADisableDialog({
 
   const handleOpenChange = (open: boolean) => {
     if (!loading) {
-      if (!open) {
-        setCode('')
-        setConfirmed(false)
-      }
+      if (!open) setConfirmed(false)
       onOpenChange(open)
     }
   }
@@ -124,7 +112,7 @@ export function TwoFADisableDialog({
           <Button
             variant='destructive'
             onClick={handleDisable}
-            disabled={loading || !code || !confirmed}
+            disabled={loading || !confirmed}
           >
             {loading && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}
             {loading ? t('Disabling...') : t('Disable 2FA')}
@@ -140,19 +128,9 @@ export function TwoFADisableDialog({
           </AlertDescription>
         </Alert>
 
-        <div className='space-y-2'>
-          <Label htmlFor='code'>{t('Verification Code')}</Label>
-          <Input
-            id='code'
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder={t('Enter code or backup code')}
-            disabled={loading}
-          />
-          <p className='text-muted-foreground text-xs'>
-            {t('Enter your authenticator code or a backup code')}
-          </p>
-        </div>
+        <Alert>
+          <AlertDescription>{t('Security verification')}</AlertDescription>
+        </Alert>
 
         <div className='flex items-start space-x-2'>
           <Checkbox

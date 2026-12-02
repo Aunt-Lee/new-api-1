@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { AlertTriangle, KeyRound, Loader2, ShieldAlert } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -47,7 +47,6 @@ import {
   SecureVerificationDialog,
   useSecureVerification,
   type VerificationMethod,
-  type VerificationMethods,
 } from '@/features/auth/secure-verification'
 import dayjs from '@/lib/dayjs'
 
@@ -58,8 +57,6 @@ interface PasskeyCardProps {
 export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
   const { t } = useTranslation()
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [restrictedMethod, setRestrictedMethod] =
-    useState<VerificationMethod | null>(null)
 
   const {
     status,
@@ -83,93 +80,45 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
     cancel: cancelVerification,
     setCode,
     switchMethod,
-    fetchVerificationMethods,
-  } = useSecureVerification({
-    onSuccess: () => {
-      setRestrictedMethod(null)
-    },
-  })
+  } = useSecureVerification()
 
-  const dialogMethods = useMemo<VerificationMethods>(() => {
-    if (!restrictedMethod) return verificationMethods
-    return {
-      ...verificationMethods,
-      has2FA: restrictedMethod === '2fa' && verificationMethods.has2FA,
-      hasPasskey:
-        restrictedMethod === 'passkey' && verificationMethods.hasPasskey,
-    }
-  }, [restrictedMethod, verificationMethods])
-
+  // Let the backend decide which verification method is acceptable. Forcing
+  // 2FA here locks out users who lost their authenticator but still have a
+  // Passkey or OAuth binding available.
   const handleRegister = useCallback(async () => {
     if (!supported) {
       toast.info(t('This device does not support Passkey'))
       return
     }
 
-    setRestrictedMethod('2fa')
-    const proof = await requestVerification(
-      {
-        scope: 'passkey.register',
-        title: t('Security verification'),
-        description: t(
-          'Confirm your identity with Two-factor Authentication before registering a Passkey.'
-        ),
-      },
-      '2fa'
-    )
+    const proof = await requestVerification({
+      scope: 'passkey.register',
+      title: t('Security verification'),
+      description: t('Security verification'),
+    })
     if (!proof) return
     await register(proof.proof_token)
   }, [register, requestVerification, supported, t])
 
   const handleRemove = useCallback(async () => {
-    const methods = await fetchVerificationMethods()
-    let required: VerificationMethod | null = null
-    if (methods.has2FA) {
-      required = '2fa'
-    } else if (methods.hasPasskey) {
-      required = 'passkey'
-    }
-
-    if (!required) {
-      toast.error(
-        t(
-          'Please enable Two-factor Authentication or Passkey before proceeding'
-        )
-      )
-      return
-    }
-
-    if (required === 'passkey' && !methods.passkeySupported) {
-      toast.info(t('This device does not support Passkey'))
-      return
-    }
-
     setConfirmOpen(false)
-    setRestrictedMethod(required)
-    const proof = await requestVerification(
-      {
-        scope: 'passkey.delete',
-        title: t('Security verification'),
-        description: t(
-          'Confirm your identity before removing this Passkey from your account.'
-        ),
-      },
-      required
-    )
+    const proof = await requestVerification({
+      scope: 'passkey.delete',
+      title: t('Security verification'),
+      description: t(
+        'Confirm your identity before removing this Passkey from your account.'
+      ),
+    })
     if (!proof) return
     await remove(proof.proof_token)
-  }, [fetchVerificationMethods, remove, requestVerification, t])
+  }, [remove, requestVerification, t])
 
   const handleVerificationCancel = useCallback(() => {
-    setRestrictedMethod(null)
     cancelVerification()
   }, [cancelVerification])
 
   const handleVerificationOpenChange = useCallback(
     (next: boolean) => {
-      if (!next) {
-        setRestrictedMethod(null)
-      }
       setVerificationOpen(next)
     },
     [setVerificationOpen]
@@ -357,7 +306,7 @@ export function PasskeyCard({ loading: pageLoading }: PasskeyCardProps) {
       <SecureVerificationDialog
         open={verificationOpen}
         onOpenChange={handleVerificationOpenChange}
-        methods={dialogMethods}
+        methods={verificationMethods}
         state={verificationState}
         onVerify={handleDialogVerify}
         onCancel={handleVerificationCancel}

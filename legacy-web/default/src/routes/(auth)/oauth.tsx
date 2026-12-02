@@ -38,7 +38,33 @@ function OAuthComponent() {
     ;(async () => {
       try {
         if (search?.provider === 'wechat' && search.code) {
-          await wechatLoginByCode(search.code)
+          const loginResult = await wechatLoginByCode(search.code)
+          const challenge = loginResult?.data
+          if (
+            challenge &&
+            typeof challenge === 'object' &&
+            (challenge as { require_verification?: boolean })
+              .require_verification === true
+          ) {
+            const pending = challenge as {
+              flow_token: string
+              expires_at: number
+            }
+            sessionStorage.setItem(
+              'pending_login_flow_token',
+              pending.flow_token
+            )
+            sessionStorage.setItem(
+              'pending_login_challenge',
+              JSON.stringify(challenge)
+            )
+            sessionStorage.setItem(
+              'pending_login_redirect_to',
+              search?.redirect || '/dashboard'
+            )
+            navigate({ to: '/otp', replace: true })
+            return
+          }
         }
         const res = await getSelf()
         if (res?.success) {

@@ -30,6 +30,7 @@ import { PasskeyCard } from './components/passkey-card'
 import { ProfileHeader } from './components/profile-header'
 import { ProfileSecurityCard } from './components/profile-security-card'
 import { ProfileSettingsCard } from './components/profile-settings-card'
+import { LoginSessionsCard } from './components/sessions/login-sessions-card'
 import { SidebarModulesCard } from './components/sidebar-modules-card'
 import { TwoFACard } from './components/two-fa-card'
 import { useProfile } from './hooks'
@@ -78,6 +79,7 @@ export function Profile() {
                   />
                 )}
                 {canConfigureSidebar && <SidebarModulesCard />}
+                <LoginSessionsCard />
                 <PasskeyCard loading={loading} />
                 <TwoFACard loading={loading} />
               </div>

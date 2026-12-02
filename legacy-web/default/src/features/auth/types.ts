@@ -91,6 +91,37 @@ export interface Login2FAResponse {
   data?: unknown
 }
 
+/**
+ * rc51 may require a second factor after any primary login transport. The
+ * challenge is returned as `data` with HTTP 200, not as an error.
+ */
+export interface LoginChallenge {
+  require_verification: true
+  flow_token: string
+  expires_at: number
+  methods: Array<{ method: '2fa' | 'passkey'; available: boolean; reason?: string }>
+}
+
+export function isLoginChallenge(value: unknown): value is LoginChallenge {
+  if (!value || typeof value !== 'object') return false
+  const challenge = value as Partial<LoginChallenge>
+  return (
+    challenge.require_verification === true &&
+    typeof challenge.flow_token === 'string' &&
+    challenge.flow_token.length > 0 &&
+    typeof challenge.expires_at === 'number' &&
+    Number.isFinite(challenge.expires_at) &&
+    Array.isArray(challenge.methods) &&
+    challenge.methods.length > 0 &&
+    challenge.methods.every(
+      (option) =>
+        option &&
+        (option.method === '2fa' || option.method === 'passkey') &&
+        typeof option.available === 'boolean'
+    )
+  )
+}
+
 export interface ApiResponse {
   success: boolean
   message: string

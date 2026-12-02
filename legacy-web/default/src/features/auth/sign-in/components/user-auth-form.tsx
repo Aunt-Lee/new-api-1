@@ -90,7 +90,7 @@ export function UserAuthForm({
     setTurnstileToken,
     validateTurnstile,
   } = useTurnstile()
-  const { handleLoginSuccess, redirectTo2FA } = useAuthRedirect()
+  const { handleLoginResult } = useAuthRedirect()
 
   const hasUserAgreement = Boolean(status?.user_agreement_enabled)
   const hasPrivacyPolicy = Boolean(status?.privacy_policy_enabled)
@@ -165,21 +165,7 @@ export function UserAuthForm({
       })
 
       if (res.success) {
-        // rc51 issues a one-time flow token instead of the old require_2fa flag.
-        if (res.data?.require_verification && res.data.flow_token) {
-          sessionStorage.setItem(
-            'pending_login_flow_token',
-            res.data.flow_token
-          )
-          sessionStorage.setItem(
-            'pending_login_redirect_to',
-            redirectTo || '/dashboard'
-          )
-          redirectTo2FA()
-          return
-        }
-
-        await handleLoginSuccess(res.data, redirectTo)
+        await handleLoginResult(res.data, redirectTo)
         toast.success(t('Welcome back!'))
       }
     } catch {
@@ -216,7 +202,7 @@ export function UserAuthForm({
     try {
       const res = await wechatLoginByCode(wechatCode)
       if (res?.success) {
-        await handleLoginSuccess(res.data, redirectTo)
+        await handleLoginResult(res.data, redirectTo)
         toast.success(t('Signed in via WeChat'))
         handleWeChatDialogChange(false)
       } else {
@@ -283,7 +269,7 @@ export function UserAuthForm({
         throw new Error(t('Missing user data from Passkey login response'))
       }
 
-      await handleLoginSuccess(finish.data, redirectTo)
+      await handleLoginResult(finish.data, redirectTo)
       toast.success(t('Signed in with Passkey'))
     } catch (error: unknown) {
       if (error instanceof DOMException && error.name === 'NotAllowedError') {

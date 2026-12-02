@@ -29,6 +29,7 @@ import { toast } from 'sonner'
 
 import { OAuthCallbackScreen } from '@/features/auth/components/oauth-callback-screen'
 import { OAUTH_BIND_STORAGE_KEY } from '@/features/auth/constants'
+import { isLoginChallenge } from '@/features/auth/types'
 import { api, getSelf } from '@/lib/api'
 import { useAuthStore, type AuthUser } from '@/stores/auth-store'
 
@@ -171,6 +172,29 @@ function OAuthCallback() {
         const res = await api.get(`/api/oauth/${provider}`, config)
         if (res?.data?.success) {
           const { message } = res.data
+          // rc51 may return a second-factor challenge instead of a user.
+          // Hand it to the OTP page instead of treating it as user data.
+          if (isLoginChallenge(res.data.data)) {
+            if (res.data.data.expires_at * 1000 <= Date.now()) {
+              toast.error(i18next.t('Verification flow expired'))
+              safeNavigate('/sign-in')
+              return
+            }
+            sessionStorage.setItem(
+              'pending_login_flow_token',
+              res.data.data.flow_token
+            )
+            sessionStorage.setItem(
+              'pending_login_challenge',
+              JSON.stringify(res.data.data)
+            )
+            sessionStorage.setItem(
+              'pending_login_redirect_to',
+              search?.redirect || '/dashboard'
+            )
+            safeNavigate('/otp')
+            return
+          }
           const loginUser = (res.data?.data ?? null) as AuthUser | null
           // Check if this is a bind operation
           if (message === 'bind') {

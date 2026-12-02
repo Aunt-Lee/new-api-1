@@ -25,8 +25,6 @@ import { CopyButton } from '@/components/copy-button'
 import { Dialog } from '@/components/dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { useRequestProof } from '@/features/auth/secure-verification'
 import { regenerate2FABackupCodes } from '@/lib/api'
 
@@ -48,20 +46,14 @@ export function TwoFABackupDialog({
   const { t } = useTranslation()
   const requestProof = useRequestProof()
   const [loading, setLoading] = useState(false)
-  const [code, setCode] = useState('')
   const [backupCodes, setBackupCodes] = useState<string[]>([])
 
   const handleRegenerate = async () => {
-    if (!code) {
-      toast.error(t('Please enter your verification code'))
-      return
-    }
-
     try {
       const proof = await requestProof({ scope: '2fa.backup_codes.regenerate' })
       if (!proof) return
       setLoading(true)
-      const response = await regenerate2FABackupCodes(code, proof.proof_token)
+      const response = await regenerate2FABackupCodes(proof.proof_token)
 
       if (response.success && response.data?.backup_codes) {
         setBackupCodes(response.data.backup_codes)
@@ -83,10 +75,7 @@ export function TwoFABackupDialog({
 
   const handleOpenChange = (open: boolean) => {
     if (!loading) {
-      if (!open) {
-        setCode('')
-        setBackupCodes([])
-      }
+      if (!open) setBackupCodes([])
       onOpenChange(open)
     }
   }
@@ -121,7 +110,7 @@ export function TwoFABackupDialog({
               >
                 {t('Cancel')}
               </Button>
-              <Button onClick={handleRegenerate} disabled={loading || !code}>
+              <Button onClick={handleRegenerate} disabled={loading}>
                 {loading && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}
                 {loading ? t('Generating...') : t('Generate New Codes')}
               </Button>
@@ -143,17 +132,6 @@ export function TwoFABackupDialog({
               </AlertDescription>
             </Alert>
 
-            <div className='space-y-2'>
-              <Label htmlFor='code'>{t('Verification Code')}</Label>
-              <Input
-                id='code'
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder={t('Enter authenticator code')}
-                maxLength={6}
-                disabled={loading}
-              />
-            </div>
           </>
         ) : (
           <>

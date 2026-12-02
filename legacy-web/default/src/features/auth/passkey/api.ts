@@ -77,3 +77,35 @@ export async function finishPasskeyLogin(
   )
   return res.data
 }
+
+/**
+ * Second factor during login: start a Passkey assertion bound to the login
+ * challenge. This is a different endpoint from the passwordless login flow.
+ */
+export async function beginLoginVerification(
+  loginFlowToken: string
+): Promise<ApiResponse<PasskeyOptionsPayload>> {
+  const res = await api.post<ApiResponse<PasskeyOptionsPayload>>(
+    '/api/user/login/passkey/begin',
+    { flow_token: loginFlowToken },
+    { skipAuthRefresh: true }
+  )
+  return res.data
+}
+
+export async function finishLoginVerification(
+  loginFlowToken: string,
+  passkeyFlowToken: string,
+  payload: Record<string, unknown>
+): Promise<ApiResponse> {
+  const res = await api.post<ApiResponse>(
+    '/api/user/login/passkey/finish',
+    {
+      flow_token: loginFlowToken,
+      passkey_flow_token: passkeyFlowToken,
+      credential: payload,
+    },
+    { skipAuthRefresh: true }
+  )
+  return res.data
+}

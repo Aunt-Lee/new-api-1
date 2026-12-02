@@ -26,6 +26,7 @@ import { getSelf } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { saveUserId } from '../lib/storage'
+import { isLoginChallenge } from '../types'
 
 function getSavedLanguage(user: User): string | undefined {
   const userData = user as Record<string, unknown>
@@ -119,6 +120,38 @@ export function useAuthRedirect() {
   }
 
   /**
+   * Every primary login transport returns the same bundle-or-challenge shape.
+   * A challenge must be handed to the OTP page; treating it as a user object
+   * would silently fail authentication.
+   */
+  const handleLoginResult = async (
+    result: unknown,
+    targetRedirectTo?: string
+  ): Promise<boolean> => {
+    if (isAuthBundle(result)) {
+      await handleLoginSuccess(result, targetRedirectTo)
+      return true
+    }
+    if (isLoginChallenge(result)) {
+      if (result.expires_at * 1000 <= Date.now()) {
+        throw new Error('Verification flow expired')
+      }
+      sessionStorage.setItem('pending_login_flow_token', result.flow_token)
+      sessionStorage.setItem(
+        'pending_login_challenge',
+        JSON.stringify(result)
+      )
+      sessionStorage.setItem(
+        'pending_login_redirect_to',
+        targetRedirectTo || '/dashboard'
+      )
+      await navigate({ to: '/otp', replace: true })
+      return false
+    }
+    throw new Error('Login failed')
+  }
+
+  /**
    * Redirect to 2FA page
    */
   const redirectTo2FA = () => {
@@ -141,6 +174,7 @@ export function useAuthRedirect() {
 
   return {
     handleLoginSuccess,
+    handleLoginResult,
     redirectTo2FA,
     redirectToLogin,
     redirectToRegister,
