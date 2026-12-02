@@ -23,6 +23,10 @@ import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
 import { PasswordInput } from '@/components/password-input'
+import {
+  PasswordConfirmationStatus,
+  PasswordStrength,
+} from '@/components/password-strength'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useRequestProof } from '@/features/auth/secure-verification'
@@ -173,9 +177,11 @@ export function ChangePasswordDialog({
             minLength={8}
             autoComplete='new-password'
           />
-          <p className='text-muted-foreground text-xs'>
-            {t('Must be at least 8 characters')}
-          </p>
+          <PasswordStrength value={formData.newPassword} />
+          <PasswordConfirmationStatus
+            password={formData.newPassword}
+            confirmation={formData.confirmPassword}
+          />
         </div>
 
         <div className='space-y-2'>

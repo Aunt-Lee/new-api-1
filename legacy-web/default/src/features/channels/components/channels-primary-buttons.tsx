@@ -77,6 +77,7 @@ export function ChannelsPrimaryButtons() {
     setIdSort,
     batchMode,
     setBatchMode,
+    setPriorityActionContainer,
     upstream,
   } = useChannels()
   const queryClient = useQueryClient()
@@ -106,6 +107,7 @@ export function ChannelsPrimaryButtons() {
 
   return (
     <>
+      <div ref={setPriorityActionContainer} className='empty:hidden' />
       <div className='flex items-center gap-2'>
         {/* Desktop: Toggle switches visible */}
         <div className='hidden items-center gap-2 rounded-md border px-3 py-1.5 sm:flex'>

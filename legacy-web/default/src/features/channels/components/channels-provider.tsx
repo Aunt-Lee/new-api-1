@@ -64,6 +64,8 @@ type ChannelsContextType = {
   setBatchMode: (enabled: boolean) => void
   sensitiveVisible: boolean
   setSensitiveVisible: (visible: boolean) => void
+  priorityActionContainer: HTMLDivElement | null
+  setPriorityActionContainer: (container: HTMLDivElement | null) => void
   upstream: UpstreamUpdateState
 }
 
@@ -91,6 +93,8 @@ export function ChannelsProvider({ children }: { children: React.ReactNode }) {
   })
   const [batchMode, setBatchMode] = useState(false)
   const [sensitiveVisible, setSensitiveVisible] = useState(true)
+  const [priorityActionContainer, setPriorityActionContainer] =
+    useState<HTMLDivElement | null>(null)
 
   const queryClient = useQueryClient()
   const refreshChannels = useCallback(async () => {
@@ -117,6 +121,8 @@ export function ChannelsProvider({ children }: { children: React.ReactNode }) {
       setBatchMode,
       sensitiveVisible,
       setSensitiveVisible,
+      priorityActionContainer,
+      setPriorityActionContainer,
       upstream,
     }),
     [
@@ -127,6 +133,7 @@ export function ChannelsProvider({ children }: { children: React.ReactNode }) {
       idSort,
       batchMode,
       sensitiveVisible,
+      priorityActionContainer,
       upstream,
     ]
   )

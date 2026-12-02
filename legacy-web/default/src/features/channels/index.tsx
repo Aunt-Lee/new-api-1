@@ -44,7 +44,7 @@ export function Channels() {
   )
   const channelOpsQuery = useQuery({
     queryKey: ['channel-ops'],
-    queryFn: getChannelOps,
+    queryFn: () => getChannelOps(),
     retry: false,
     staleTime: 5 * 60 * 1000,
   })

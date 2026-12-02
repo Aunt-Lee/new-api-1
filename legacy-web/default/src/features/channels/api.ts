@@ -42,6 +42,32 @@ import type {
   SearchChannelsResponse,
   TagOperationParams,
 } from './types'
+import type {
+  PriorityMove,
+  PriorityOrder,
+} from './lib/channel-priority-order'
+
+// ============================================================================
+// Channel Priority Order
+// ============================================================================
+
+export async function getChannelPriorityOrder(): Promise<PriorityOrder> {
+  const response = await api.get<{ success: boolean; data: PriorityOrder }>(
+    '/api/channel/priority/order',
+    { disableDuplicate: true }
+  )
+  return requireServerSuccess(response.data).data
+}
+
+export async function reorderChannelPriority(
+  move: PriorityMove
+): Promise<PriorityOrder> {
+  const response = await api.post<{ success: boolean; data: PriorityOrder }>(
+    '/api/channel/priority/reorder',
+    move
+  )
+  return requireServerSuccess(response.data).data
+}
 
 const channelActionConfig = (
   config: ApiRequestConfig = {}
@@ -111,8 +137,15 @@ export async function getChannel(id: number): Promise<GetChannelResponse> {
 /**
  * Get channel operations summary for administrators
  */
-export async function getChannelOps(): Promise<ChannelOpsResponse> {
-  const res = await api.get('/api/channel/ops', channelActionConfig())
+export async function getChannelOps(
+  autoBan?: boolean
+): Promise<ChannelOpsResponse> {
+  const res = await api.get(
+    '/api/channel/ops',
+    channelActionConfig(
+      autoBan === undefined ? {} : { params: { auto_ban: autoBan } }
+    )
+  )
   return res.data
 }
 

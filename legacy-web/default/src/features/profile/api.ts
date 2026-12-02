@@ -27,6 +27,12 @@ import type {
   DeleteAccountRequest,
   CheckinStatusResponse,
   CheckinResponse,
+  AccessTokenCatalog,
+  AccessTokenInput,
+  AccessTokenItem,
+  AccessTokenList,
+  AccessTokenUpdate,
+  CreatedAccessToken,
 } from './types'
 
 // ============================================================================
@@ -82,17 +88,79 @@ export async function deleteUserAccount(
   return res.data
 }
 
+// ============================================================================
+// Access Token APIs (rc51 multi-token management)
+// ============================================================================
+
+/** List managed access tokens plus the legacy single token, if it exists. */
+export async function listAccessTokens(): Promise<ApiResponse<AccessTokenList>> {
+  const res = await api.get('/api/user/access_tokens')
+  return res.data
+}
+
+/** Permission catalog: which scopes this user may grant and token limits. */
+export async function getAccessTokenCatalog(): Promise<
+  ApiResponse<AccessTokenCatalog>
+> {
+  const res = await api.get('/api/user/access_tokens/catalog')
+  return res.data
+}
+
 /**
- * Generate/regenerate system access token.
- * The proof context MUST match ACCESS_TOKEN_GENERATE_CONTEXT in
- * features/auth/secure-verification/types.ts and the backend compatibility
- * controller (legacy_compat.go). Shared literal:
- *   {"scopes":["usage","token.read"],"expires_at":0}
+ * Create an access token. The proof is bound to scope access_token.generate
+ * with context {scopes, expires_at}. The response carries the plaintext token
+ * exactly once.
  */
-export async function generateAccessToken(
+export async function createAccessToken(
+  input: AccessTokenInput,
+  proofToken: string
+): Promise<ApiResponse<CreatedAccessToken>> {
+  const res = await api.post(
+    '/api/user/access_tokens',
+    input,
+    withProofHeader(proofToken)
+  )
+  return res.data
+}
+
+/**
+ * Rename a token and, when scopes are present, replace its grant. Changing
+ * the grant requires a proof bound to scope access_token.update with context
+ * {token_id, scopes}; a rename needs none.
+ */
+export async function updateAccessToken(
+  id: number,
+  input: AccessTokenUpdate,
   proofToken?: string
-): Promise<ApiResponse<string>> {
-  const res = await api.get('/api/user/token', withProofHeader(proofToken))
+): Promise<ApiResponse<AccessTokenItem>> {
+  const res = await api.patch(
+    `/api/user/access_tokens/${encodeURIComponent(id)}`,
+    input,
+    withProofHeader(proofToken)
+  )
+  return res.data
+}
+
+/** Delete one managed token (proof scope access_token.revoke, {token_id}). */
+export async function revokeAccessToken(
+  id: number,
+  proofToken: string
+): Promise<ApiResponse> {
+  const res = await api.delete(
+    `/api/user/access_tokens/${encodeURIComponent(id)}`,
+    withProofHeader(proofToken)
+  )
+  return res.data
+}
+
+/** Revoke the legacy single access token (proof scope access_token.revoke, {legacy: true}). */
+export async function revokeLegacyAccessToken(
+  proofToken: string
+): Promise<ApiResponse> {
+  const res = await api.delete(
+    '/api/user/access_tokens/legacy',
+    withProofHeader(proofToken)
+  )
   return res.data
 }
 

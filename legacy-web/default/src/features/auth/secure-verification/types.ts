@@ -165,6 +165,14 @@ export type VerificationOperation =
       context: { scopes: string[]; expires_at: number }
     }
   | {
+      scope: 'access_token.update'
+      context: { token_id: number; scopes: string[] }
+    }
+  | {
+      scope: 'access_token.revoke'
+      context: { token_id: number } | { legacy: true }
+    }
+  | {
       scope: Exclude<
         SecurityProofScope,
         | 'channel.key.read'

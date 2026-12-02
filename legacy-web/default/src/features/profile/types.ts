@@ -96,6 +96,8 @@ export interface UserSettings {
   notify_type?: NotifyType
   /** Quota warning threshold */
   quota_warning_threshold?: number
+  /** Low balance reminder; absent means enabled (matches backend default) */
+  quota_warning_enabled?: boolean
   /** Webhook URL */
   webhook_url?: string
   /** Webhook secret */
@@ -135,6 +137,7 @@ export interface UpdateUserRequest {
 export interface UpdateUserSettingsRequest {
   notify_type?: string
   quota_warning_threshold?: number
+  quota_warning_enabled?: boolean
   webhook_url?: string
   webhook_secret?: string
   notification_email?: string
@@ -233,4 +236,84 @@ export interface CheckinStatusResponse {
 export interface CheckinResponse {
   /** Quota awarded for this check-in */
   quota_awarded: number
+}
+
+// ============================================================================
+// Access Tokens (rc51 multi-token management)
+// ============================================================================
+
+/** One action of an access-token permission resource (backend catalog). */
+export interface AccessTokenActionDef {
+  action: string
+  label_key: string
+  description_key: string
+}
+
+/** One resource of an access-token permission catalog. */
+export interface AccessTokenResourceDef {
+  resource: string
+  label_key: string
+  actions: AccessTokenActionDef[]
+}
+
+export type AccessTokenGroup = 'personal' | 'admin' | 'system'
+
+/** Backend GET /api/user/access_tokens/catalog. */
+export interface AccessTokenCatalog {
+  groups: {
+    group: AccessTokenGroup
+    resources: AccessTokenResourceDef[]
+  }[]
+  max_tokens: number
+  default_expiry_days: number
+}
+
+/** One managed access token (GET /api/user/access_tokens items). */
+export interface AccessTokenItem {
+  id: number
+  name: string
+  token_ref: string
+  token_hint: string
+  scopes: string[]
+  /** Unix seconds; 0 means the token never expires. */
+  expires_at: number
+  last_used_at: number
+  last_used_ip: string
+  created_at: number
+}
+
+/** The pre-scope single access token, if it still exists. */
+export interface LegacyAccessToken {
+  token_hint: string
+  token_ref: string
+  created_at: number | null
+  last_used_at: number | null
+  last_used_ip: string
+  /** Unix seconds after which the legacy token stops working. */
+  retire_at: number
+}
+
+/** Backend GET /api/user/access_tokens. */
+export interface AccessTokenList {
+  items: AccessTokenItem[]
+  legacy: LegacyAccessToken | null
+}
+
+/** Backend POST /api/user/access_tokens request body. */
+export interface AccessTokenInput {
+  name: string
+  scopes: string[]
+  expires_at: number
+}
+
+/** Backend PATCH /api/user/access_tokens/:id; scopes present only when the grant changes. */
+export interface AccessTokenUpdate {
+  name: string
+  scopes?: string[]
+}
+
+/** Backend POST /api/user/access_tokens response. */
+export interface CreatedAccessToken {
+  token: string
+  item: AccessTokenItem
 }

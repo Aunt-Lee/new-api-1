@@ -144,6 +144,7 @@ import {
   FIELD_PLACEHOLDERS,
   MODEL_FETCHABLE_TYPES,
 } from '../../constants'
+import { ChannelHealthSource } from '@/features/system-settings/request-policies/related-policy-link'
 import { useChannelMutateForm } from '../../hooks/use-channel-mutate-form'
 import {
   CHANNEL_FORM_DEFAULT_VALUES,
@@ -3685,6 +3686,9 @@ export function ChannelMutateDrawer({
                                     <FormLabel>{t('Auto Ban')}</FormLabel>
                                     <FormDescription>
                                       {t(FIELD_DESCRIPTIONS.AUTO_BAN)}
+                                      <ChannelHealthSource
+                                        autoBan={currentAutoBan === 1}
+                                      />
                                     </FormDescription>
                                   </div>
                                   <FormControl>

@@ -21,6 +21,7 @@ For commercial licensing, please contact support@quantumnous.com
  */
 import type { UsageLog } from './data/schema'
 import type { LocalizedTextValue } from '@/lib/localized-text'
+import type { AudioClip } from './components/dialogs/audio-preview-dialog'
 
 // ============================================================================
 // Log Category Types
@@ -112,6 +113,18 @@ export interface LogOtherData {
     admin_id?: number | string
     admin_role?: number
     auth_method?: 'session' | 'access_token' | string
+    // Per-request routing decision timeline (admin only). Reuses the
+    // request-policies PolicyEvent shape.
+    request_policy?: Array<{
+      attempt: number
+      elapsed_ms: number
+      channel_id?: number
+      status?: number
+      group?: string
+      rule?: string
+      health?: string
+      decision: { action: string; reason: string; source: string }
+    }>
     // Quota saturation marker: set when a quota conversion clamped at the
     // int32 bound (overflow/underflow) or hit a NaN fallback while computing
     // this request's charge. Admin-only (nested under admin_info).
@@ -148,6 +161,12 @@ export interface LogOtherData {
   audio_output?: number
   text_input?: number
   text_output?: number
+  // Structured log content: English source keys plus params, rendered in the
+  // viewer's language. `content` keeps the English text for older clients.
+  content_parts?: {
+    key: string
+    params?: Record<string, string | number | boolean>
+  }[]
   cache_tokens?: number
   cache_creation_tokens?: number
   cache_creation_tokens_5m?: number
@@ -277,9 +296,56 @@ export interface TaskLog {
   data?: string // JSON string
   fail_reason?: string
   status: string // NOT_START, SUBMITTED, IN_PROGRESS, SUCCESS, FAILURE, QUEUED, UNKNOWN
+  legacy_video_available?: boolean
+  // A synchronous result returned inline and never persisted; artifact
+  // retrieval is not offered for it.
+  result_discarded?: boolean
+  admin_info?: {
+    request_id?: string
+    request_path?: string
+    task_plugin?: TaskPluginInfo
+  }
   other?: string
   created_at?: number
   updated_at?: number
+}
+
+export interface TaskPluginInfo {
+  key: string
+  name: string
+  version?: string
+  author?: TaskPluginAuthor
+}
+
+export interface TaskPluginAuthor {
+  name: string
+  url?: string
+}
+
+export type TaskArtifactType = 'image' | 'video' | 'audio' | 'file'
+
+export interface TaskArtifact {
+  key: string
+  type: TaskArtifactType
+  mime_type?: string
+  content_url: string
+}
+
+export interface TaskArtifactProjection {
+  artifacts: TaskArtifact[]
+  legacyContentUrl?: string
+  legacyAudioClips?: AudioClip[]
+}
+
+export interface TaskArtifactsResponse {
+  success: boolean
+  message?: string
+  code?: string
+  data?: {
+    artifacts?: unknown
+    legacy_content_url?: unknown
+    legacy_audio_clips?: unknown
+  }
 }
 
 // ============================================================================

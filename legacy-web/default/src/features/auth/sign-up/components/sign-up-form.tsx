@@ -26,6 +26,10 @@ import type { z } from 'zod'
 
 import { Dialog } from '@/components/dialog'
 import { PasswordInput } from '@/components/password-input'
+import {
+  PasswordConfirmationStatus,
+  PasswordStrength,
+} from '@/components/password-strength'
 import { Turnstile } from '@/components/turnstile'
 import { Button } from '@/components/ui/button'
 import {
@@ -258,6 +262,11 @@ export function SignUpForm({
                   {...field}
                 />
               </FormControl>
+              <PasswordStrength value={field.value ?? ''} />
+              <PasswordConfirmationStatus
+                password={field.value ?? ''}
+                confirmation={form.watch('confirmPassword') ?? ''}
+              />
               <FormMessage />
             </FormItem>
           )}

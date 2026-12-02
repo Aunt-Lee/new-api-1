@@ -71,6 +71,7 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
   const [settings, setSettings] = useState<UserSettings>({
     notify_type: 'email',
     quota_warning_threshold: DEFAULT_QUOTA_WARNING_THRESHOLD,
+    quota_warning_enabled: true,
     notification_email: '',
     webhook_url: '',
     webhook_secret: '',
@@ -98,6 +99,7 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
         notify_type: normalizeNotifyType(parsed.notify_type),
         quota_warning_threshold:
           parsed.quota_warning_threshold ?? DEFAULT_QUOTA_WARNING_THRESHOLD,
+        quota_warning_enabled: parsed.quota_warning_enabled ?? true,
         notification_email: parsed.notification_email ?? '',
         webhook_url: parsed.webhook_url ?? '',
         webhook_secret: parsed.webhook_secret ?? '',
@@ -168,6 +170,26 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
             )
           })}
         </ToggleGroup>
+      </div>
+
+      {/* Low Balance Reminder */}
+      <div className='flex items-start justify-between gap-3 rounded-lg border p-3 sm:items-center sm:p-4'>
+        <div className='space-y-0.5'>
+          <Label htmlFor='quotaWarningEnabled'>
+            {t('Low balance reminder')}
+          </Label>
+          <p className='text-muted-foreground text-xs sm:text-sm'>
+            {t('Get notified when balance falls below this value')}
+          </p>
+        </div>
+        <Switch
+          id='quotaWarningEnabled'
+          className='shrink-0'
+          checked={settings.quota_warning_enabled ?? true}
+          onCheckedChange={(checked) =>
+            updateField('quota_warning_enabled', checked)
+          }
+        />
       </div>
 
       {/* Warning Threshold */}

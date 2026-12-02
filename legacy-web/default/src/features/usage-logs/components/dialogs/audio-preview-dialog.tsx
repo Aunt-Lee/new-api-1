@@ -45,6 +45,7 @@ interface AudioPreviewDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   clips: AudioClip[]
+  loading?: boolean
 }
 
 function formatDuration(seconds?: number): string {
@@ -162,7 +163,11 @@ export function AudioPreviewDialog(props: AudioPreviewDialogProps) {
       contentHeight='auto'
       bodyClassName='space-y-4'
     >
-      {clips.length === 0 ? (
+      {props.loading ? (
+        <p className='text-muted-foreground py-4 text-center text-sm'>
+          {t('Loading...')}
+        </p>
+      ) : clips.length === 0 ? (
         <p className='text-muted-foreground py-4 text-center text-sm'>
           {t('None')}
         </p>
