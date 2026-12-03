@@ -1,3 +1,7 @@
+import type {
+  RequestPluginConfigSchema,
+  RequestPluginSample,
+} from '@/features/task-plugins/types'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -17,11 +21,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { getGroups as getUserGroups } from '@/features/users/api'
-import type { RequestPluginConfigSchema, RequestPluginSample } from '@/features/task-plugins/types'
 import { api, withProofHeader, type ApiRequestConfig } from '@/lib/api'
 import type { LocalizedTextValue } from '@/lib/localized-text'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
+import type { PriorityMove, PriorityOrder } from './lib/channel-priority-order'
+import type {
+  PluginCredentialSummary,
+  PluginLoginInput,
+  PluginLoginStep,
+} from './lib/plugin-login'
 import type {
   AddChannelRequest,
   BatchDeleteParams,
@@ -42,10 +51,6 @@ import type {
   SearchChannelsResponse,
   TagOperationParams,
 } from './types'
-import type {
-  PriorityMove,
-  PriorityOrder,
-} from './lib/channel-priority-order'
 
 // ============================================================================
 // Channel Priority Order
@@ -153,9 +158,11 @@ export async function getChannelOps(
  * Create new channel(s)
  * Supports single, batch, and multi-key modes
  */
-export async function createChannel(
-  data: AddChannelRequest
-): Promise<{ success: boolean; message?: string }> {
+export async function createChannel(data: AddChannelRequest): Promise<{
+  success: boolean
+  message?: string
+  data?: { ids?: number[] }
+}> {
   const res = await api.post('/api/channel', data, channelActionConfig())
   return res.data
 }
@@ -736,4 +743,67 @@ export async function getTaskPluginOptions(): Promise<TaskPluginOption[]> {
   return (requireServerSuccess(response.data).data ?? []).filter(
     (option) => option.task !== false || option.provider === true
   )
+}
+
+/**
+ * Starts one plugin login flow. `keyIndex` null adds a credential;
+ * an index logs in again on that line. `add` keeps the account of a
+ * single-key channel and adds the new one next to it.
+ */
+export async function startPluginLogin(
+  channelId: number,
+  keyIndex: number | null,
+  add = false
+): Promise<{ flow: string; step: PluginLoginStep }> {
+  const res = await api.post<{
+    success: boolean
+    data: { flow: string; step: PluginLoginStep }
+  }>(
+    `/api/channel/${channelId}/plugin_login`,
+    add ? { add: true } : { key_index: keyIndex },
+    channelActionConfig()
+  )
+  return requireServerSuccess(res.data).data
+}
+
+export async function continuePluginLogin(
+  channelId: number,
+  flow: string,
+  input: PluginLoginInput
+): Promise<PluginLoginStep> {
+  const res = await api.post<{
+    success: boolean
+    data: { step: PluginLoginStep }
+  }>(
+    `/api/channel/${channelId}/plugin_login/continue`,
+    { flow, input },
+    channelActionConfig()
+  )
+  return requireServerSuccess(res.data).data.step
+}
+
+/** params holds every query parameter the vendor redirected back with. */
+export async function submitPluginLoginCallback(
+  plugin: string,
+  params: Record<string, string>
+): Promise<{ channel_id: number; step: PluginLoginStep }> {
+  const res = await api.post<{
+    success: boolean
+    data: { channel_id: number; step: PluginLoginStep }
+  }>(
+    '/api/channel/plugin_login/callback',
+    { plugin, params },
+    channelActionConfig()
+  )
+  return requireServerSuccess(res.data).data
+}
+
+export async function getPluginCredentials(
+  channelId: number
+): Promise<PluginCredentialSummary[]> {
+  const res = await api.get<{
+    success: boolean
+    data: { items: PluginCredentialSummary[] | null }
+  }>(`/api/channel/${channelId}/plugin_credentials`, channelActionConfig())
+  return requireServerSuccess(res.data).data.items ?? []
 }

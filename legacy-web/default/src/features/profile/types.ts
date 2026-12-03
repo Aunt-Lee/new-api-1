@@ -37,6 +37,8 @@ export interface UserProfile {
   id: number
   /** Username */
   username: string
+  /** Whether the account has a password set (OAuth-only accounts may not) */
+  has_password?: boolean
   /** Display name */
   display_name: string
   /** User role (1=普通用户, 10=管理员, 100=超级管理员) */
