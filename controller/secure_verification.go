@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -165,8 +166,24 @@ func UniversalVerify(c *gin.Context) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
+	// Only failed attempts consume the brute-force budget; successful
+	// verifications are free so repeated verified admin operations (batch
+	// user management, for example) are never locked out mid-workflow.
+	if retryAfter, limited := service.VerificationAttemptLimited(identity); limited {
+		if retryAfter > 0 {
+			c.Header("Retry-After", strconv.FormatInt(retryAfter, 10))
+		}
+		c.Set("security_error_code", "SECURITY_VERIFICATION_RATE_LIMITED")
+		common.ApiErrorStatus(c, http.StatusTooManyRequests,
+			common.NewMessage(service.ErrVerificationRateLimited.Error()),
+			gin.H{"code": "SECURITY_VERIFICATION_RATE_LIMITED"})
+		return
+	}
 	proof, err := service.VerifySecurityInput(identity, request)
 	if err != nil {
+		if errors.Is(err, service.ErrVerificationFailed) || errors.Is(err, model.ErrTwoFACodeInvalid) {
+			service.RecordVerificationFailure(identity)
+		}
 		writeSecurityOperationError(c, err)
 		return
 	}

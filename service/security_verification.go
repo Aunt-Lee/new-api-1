@@ -1,12 +1,16 @@
 package service
 
 import (
+	"context"
 	"crypto/hmac"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -64,7 +68,94 @@ var (
 	ErrVerificationFlowRequired   = errors.New("This verification method requires its dedicated verification flow.")
 	ErrVerificationContextInvalid = errors.New("The action details are invalid.")
 	ErrVerificationForbidden      = errors.New("You do not have permission to perform this action.")
+	ErrVerificationRateLimited    = errors.New("Too many verification attempts. Please try again later.")
 )
+
+// Failed verification attempts are budgeted per user over a rolling window so
+// a stolen dashboard session cannot brute-force TOTP or password step-up
+// checks. Successful verifications never consume the budget: administrators
+// legitimately repeat verified operations (for example deleting users one by
+// one) many times inside a single window, and a middleware counter that counts
+// every attempt would lock them out mid-workflow.
+func verificationFailureKey(userID int) string {
+	return fmt.Sprintf("rateLimit:v2:user:VF:%d", userID)
+}
+
+// VerificationAttemptLimited reports whether the user has exhausted the
+// failed-verification budget. retryAfter is the number of seconds until the
+// window resets (0 when unknown).
+func VerificationAttemptLimited(identity AuthIdentity) (retryAfter int64, limited bool) {
+	if common.RedisEnabled && common.RDB != nil {
+		ctx := context.Background()
+		key := verificationFailureKey(identity.UserID)
+		count, err := common.RDB.Get(ctx, key).Int64()
+		if err != nil || count < int64(common.CriticalRateLimitNum) {
+			return 0, false
+		}
+		ttl, err := common.RDB.TTL(ctx, key).Result()
+		if err != nil || ttl <= 0 {
+			return 0, false
+		}
+		return int64(ttl.Seconds()), true
+	}
+	return memoryVerificationFailuresLimited(identity.UserID)
+}
+
+// RecordVerificationFailure adds one failed attempt to the user's budget.
+func RecordVerificationFailure(identity AuthIdentity) {
+	if common.RedisEnabled && common.RDB != nil {
+		ctx := context.Background()
+		key := verificationFailureKey(identity.UserID)
+		count, err := common.RDB.Incr(ctx, key).Result()
+		if err != nil {
+			return
+		}
+		if count == 1 {
+			common.RDB.Expire(ctx, key, time.Duration(common.CriticalRateLimitDuration)*time.Second)
+		}
+		return
+	}
+	memoryRecordVerificationFailure(identity.UserID)
+}
+
+var verificationFailureMemory struct {
+	mutex    sync.Mutex
+	failures map[int][]time.Time
+}
+
+func memoryVerificationFailuresPrune(now time.Time, userID int) []time.Time {
+	kept := verificationFailureMemory.failures[userID][:0]
+	for _, at := range verificationFailureMemory.failures[userID] {
+		if at.After(now.Add(-time.Duration(common.CriticalRateLimitDuration) * time.Second)) {
+			kept = append(kept, at)
+		}
+	}
+	verificationFailureMemory.failures[userID] = kept
+	return kept
+}
+
+func memoryVerificationFailuresLimited(userID int) (int64, bool) {
+	verificationFailureMemory.mutex.Lock()
+	defer verificationFailureMemory.mutex.Unlock()
+	if verificationFailureMemory.failures == nil {
+		return 0, false
+	}
+	remaining := len(memoryVerificationFailuresPrune(time.Now(), userID))
+	if remaining < common.CriticalRateLimitNum {
+		return 0, false
+	}
+	return int64(common.CriticalRateLimitDuration), true
+}
+
+func memoryRecordVerificationFailure(userID int) {
+	verificationFailureMemory.mutex.Lock()
+	defer verificationFailureMemory.mutex.Unlock()
+	if verificationFailureMemory.failures == nil {
+		verificationFailureMemory.failures = make(map[int][]time.Time)
+	}
+	verificationFailureMemory.failures[userID] = append(
+		memoryVerificationFailuresPrune(time.Now(), userID), time.Now())
+}
 
 // VerificationOperation describes the action being authorized, independently of
 // its authentication method. Each scope owns a strict, normalized context schema.

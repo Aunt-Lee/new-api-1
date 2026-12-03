@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import axios, { type AxiosRequestConfig } from 'axios'
 import { t } from 'i18next'
 import { toast } from 'sonner'
+import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import {
   clearAuthentication,
@@ -158,11 +159,21 @@ api.interceptors.response.use(
         // just surface the error so the caller can restart the proof flow.
         toast.error(t('Session expired!'))
       }
-    } else if (!skip) {
-      // Other errors: show error message from response or default
-      const msg =
-        error?.response?.data?.message || error?.message || t('Request failed')
-      toast.error(msg)
+      } else if (status === 429) {
+        // Rate limited: prefer the server's localized message, fall back to a
+        // friendly generic one instead of axios's raw status text.
+        const msg =
+          getServerErrorMessage(error) ||
+          t('Too many requests. Please try again later.')
+        error.message = msg
+        if (!skip) {
+          toast.error(msg)
+        }
+      } else if (!skip) {
+        // Other errors: show error message from response or default
+        const msg =
+          error?.response?.data?.message || error?.message || t('Request failed')
+        toast.error(msg)
     }
     return Promise.reject(error)
   }

@@ -141,7 +141,10 @@ func writeRateLimited(c *gin.Context, retryAfterSeconds int64) {
 	if retryAfterSeconds > 0 {
 		c.Header("Retry-After", strconv.FormatInt(retryAfterSeconds, 10))
 	}
-	c.Status(http.StatusTooManyRequests)
+	// A JSON body with a message_key lets the web console render a localized
+	// reason instead of axios's bare "Request failed with status code 429".
+	common.ApiErrorStatus(c, http.StatusTooManyRequests,
+		common.NewMessage("Too many requests. Please try again later."))
 	c.Abort()
 }
 

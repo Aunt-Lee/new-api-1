@@ -8061,6 +8061,8 @@
     "Your identity has been verified. Continue to the provider to finish linking your account.": "身份验证已通过，请前往服务提供商完成账户绑定。",
     "Zhipu GLM": "智谱GLM",
     "Mainstream model prices at a glance": "主流模型价格一目了然",
-    "Official price, current price, and discount are dynamically calculated from backend pricing configuration.": "官方价、当前价与折扣均根据后台定价配置动态计算。"
+    "Official price, current price, and discount are dynamically calculated from backend pricing configuration.": "官方价、当前价与折扣均根据后台定价配置动态计算。",
+    "Too many requests. Please try again later.": "请求过于频繁，请稍后再试。",
+    "Too many verification attempts. Please try again later.": "验证尝试过于频繁，请稍后再试。"
   }
 }

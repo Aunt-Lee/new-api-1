@@ -82,7 +82,10 @@ func SetApiRouter(router *gin.Engine) {
 
 		// Universal secure verification routes
 		apiRouter.GET("/verify/methods", middleware.UserAuth(), middleware.DisableCache(), controller.GetVerificationMethods)
-		apiRouter.POST("/verify", middleware.UserAuth(), middleware.CriticalRateLimit(), middleware.UserCriticalRateLimit("security-verification"), middleware.DisableCache(), controller.UniversalVerify)
+		// Universal secure verification. Brute force is handled inside the
+		// controller: only failed attempts count toward the per-user budget,
+		// so repeated verified admin operations are never rate limited.
+		apiRouter.POST("/verify", middleware.UserAuth(), middleware.DisableCache(), controller.UniversalVerify)
 
 		userRoute := apiRouter.Group("/user")
 		{
