@@ -110,6 +110,7 @@ import {
   useSecureVerification,
 } from '@/features/auth/secure-verification'
 import { ChannelHealthSource } from '@/features/system-settings/request-policies/related-policy-link'
+import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
 import type { PluginIconInput } from '@/features/task-plugins/lib/plugin-icon'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useHiddenClickUnlock } from '@/hooks/use-hidden-click-unlock'
@@ -965,6 +966,57 @@ export function ChannelMutateDrawer({
     }
     return options
   }, [currentType, t])
+
+  // Task plugin picker options for channels of type 61 (Task Plugin).
+  const taskPluginOptions = useMemo(
+    () =>
+      (taskPluginOptionsQuery.data ?? []).map((plugin) => ({
+        value: plugin.key,
+        label: plugin.name,
+        icon: <PluginIcon plugin={plugin} size={16} />,
+      })),
+    [taskPluginOptionsQuery.data]
+  )
+
+  // Selecting a task plugin pre-fills the fields the plugin declares, the
+  // same way the current web console does. A hand-edited Base URL is kept.
+  const handleTaskPluginSelect = useCallback(
+    (pluginKey: string) => {
+      const plugin = taskPluginOptionsQuery.data?.find(
+        (item) => item.key === pluginKey
+      )
+      if (!plugin) return
+      const previousKey = form.getValues('task_plugin_key')
+      const previousPlugin = taskPluginOptionsQuery.data?.find(
+        (item) => item.key === previousKey
+      )
+      form.setValue('task_plugin_key', plugin.key, { shouldDirty: true })
+      if (plugin.login && form.getValues('multi_key_mode') === 'batch') {
+        form.setValue('multi_key_mode', 'single', { shouldDirty: true })
+      }
+      if (!isEditing && !form.getValues('name').trim()) {
+        form.setValue('name', plugin.name)
+      }
+      if (plugin.models.length) {
+        form.setValue('models', formatModelsArray(plugin.models), {
+          shouldDirty: true,
+        })
+      }
+      const nextBaseUrl = (() => {
+        if (!plugin.baseUrl) return null
+        const current = form.getValues('base_url')?.trim()
+        if (current && current !== previousPlugin?.baseUrl) return null
+        return current === plugin.baseUrl ? null : plugin.baseUrl
+      })()
+      if (nextBaseUrl !== null) {
+        form.setValue('base_url', nextBaseUrl, {
+          shouldDirty: true,
+          shouldValidate: true,
+        })
+      }
+    },
+    [form, isEditing, taskPluginOptionsQuery.data]
+  )
 
   const formErrors = form.formState.errors
   const identityHasErrors = Boolean(
@@ -2054,6 +2106,59 @@ export function ChannelMutateDrawer({
                                 </FormItem>
                               )}
                             />
+                            {canBindTaskPlugin &&
+                              currentType === CHANNEL_TYPE_TASK_PLUGIN && (
+                                <FormField
+                                  control={form.control}
+                                  name='task_plugin_key'
+                                  render={({ field }) => (
+                                    <FormItem className='mt-4'>
+                                      <FormLabel>
+                                        {t('Task plugin *')}
+                                      </FormLabel>
+                                      <FormControl>
+                                        <Combobox
+                                          options={taskPluginOptions}
+                                          value={field.value || null}
+                                          onValueChange={(value) => {
+                                            if (value) {
+                                              handleTaskPluginSelect(value)
+                                            }
+                                          }}
+                                          placeholder={t('Select task plugin')}
+                                          searchPlaceholder={t(
+                                            'Search plugins...'
+                                          )}
+                                          emptyText={t('No plugins found.')}
+                                          disabled={sensitiveLocked}
+                                        />
+                                      </FormControl>
+                                      {taskPluginOptionsQuery.isLoading && (
+                                        <FormDescription>
+                                          {t('Loading plugins...')}
+                                        </FormDescription>
+                                      )}
+                                      {taskPluginOptionsQuery.isError && (
+                                        <FormDescription>
+                                          {t('Failed to load plugins')}{' '}
+                                          <Button
+                                            type='button'
+                                            variant='link'
+                                            size='sm'
+                                            className='h-auto p-0'
+                                            onClick={() =>
+                                              void taskPluginOptionsQuery.refetch()
+                                            }
+                                          >
+                                            {t('Retry')}
+                                          </Button>
+                                        </FormDescription>
+                                      )}
+                                      <FormMessage />
+                                    </FormItem>
+                                  )}
+                                />
+                              )}
                           </fieldset>
 
                           <FormField
