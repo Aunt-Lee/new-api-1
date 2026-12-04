@@ -80,10 +80,18 @@ func GetPerfMetrics(c *gin.Context) {
 		}
 	}
 
+	lastRequests := 0
+	if rawLast := c.Query("last_requests"); rawLast != "" {
+		if parsed, err := strconv.Atoi(rawLast); err == nil && parsed > 0 {
+			lastRequests = parsed
+		}
+	}
+
 	result, err := perfmetrics.Query(perfmetrics.QueryParams{
 		Model:         modelName,
 		Group:         c.Query("group"),
 		Hours:         hours,
+		LastRequests:  lastRequests,
 		AllowedGroups: usablePerfMetricGroups(c),
 	})
 	if err != nil {

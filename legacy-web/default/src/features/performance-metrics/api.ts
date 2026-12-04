@@ -31,12 +31,12 @@ export async function getPerfMetricsSummary(
 
 export async function getPerfMetrics(
   modelName: string,
-  hours = 24
+  lastRequests = 5000
 ): Promise<PerformanceMetricsData> {
   const res = await api.get<PerformanceMetricsData>('/api/perf-metrics', {
     params: {
       model: modelName,
-      hours,
+      last_requests: lastRequests,
     },
   })
   return res.data

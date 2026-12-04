@@ -161,6 +161,12 @@ func queryWindow(now time.Time, hours int) (int64, int64) {
 
 func Query(params QueryParams) (QueryResult, error) {
 	startTs, endTs := queryWindow(time.Now(), params.Hours)
+	// Last-requests mode ignores the time window: all retained buckets are
+	// loaded and then trimmed per group so the aggregate covers the most
+	// recent params.LastRequests requests regardless of how long that takes.
+	if params.LastRequests > 0 {
+		startTs = 0
+	}
 	allowedGroups := allowedGroupSet(params.AllowedGroups)
 
 	merged := map[bucketKey]counters{}
@@ -208,9 +214,46 @@ func Query(params QueryParams) (QueryResult, error) {
 		return true
 	})
 
+	if params.LastRequests > 0 {
+		truncateToLastRequests(merged, int64(params.LastRequests))
+		// Report the effective window start as the oldest surviving bucket so
+		// consumers see the real span instead of the unbounded load window.
+		for key := range merged {
+			if key.bucketTs < startTs {
+				startTs = key.bucketTs
+			}
+		}
+	}
+
 	result := buildQueryResult(params.Model, merged)
 	result.WindowStart, result.WindowEnd = startTs, endTs
 	return result, nil
+}
+
+// truncateToLastRequests keeps, per group, the newest hourly buckets whose
+// combined request count reaches lastRequests and drops older buckets, so the
+// aggregate reflects recent traffic volume instead of a fixed time span.
+func truncateToLastRequests(merged map[bucketKey]counters, lastRequests int64) {
+	if lastRequests <= 0 {
+		return
+	}
+	perGroup := make(map[string][]bucketKey)
+	for key := range merged {
+		perGroup[key.group] = append(perGroup[key.group], key)
+	}
+	for _, keys := range perGroup {
+		sort.Slice(keys, func(i, j int) bool {
+			return keys[i].bucketTs > keys[j].bucketTs
+		})
+		var accumulated int64
+		for _, key := range keys {
+			if accumulated >= lastRequests {
+				delete(merged, key)
+				continue
+			}
+			accumulated += merged[key].requestCount
+		}
+	}
 }
 
 func QuerySummaryAll(hours int, groups []string, recentModels ...string) (SummaryAllResult, error) {

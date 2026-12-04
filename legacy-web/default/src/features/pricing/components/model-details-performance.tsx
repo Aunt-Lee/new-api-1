@@ -169,7 +169,7 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
   const { t } = useTranslation()
   const metricsQuery = useQuery({
     queryKey: ['perf-metrics', props.model.model_name],
-    queryFn: () => getPerfMetrics(props.model.model_name, 24),
+    queryFn: () => getPerfMetrics(props.model.model_name),
     staleTime: 60 * 1000,
   })
   const groups = useMemo(
@@ -244,10 +244,10 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
           value={formatUptimePct(successRate)}
           hint={
             incidentCount > 0
-              ? t('{{count}} incidents in the last 24 hours', {
+              ? t('{{count}} incidents in the recent window', {
                   count: incidentCount,
                 })
-              : t('No incidents in the last 24 hours')
+              : t('No incidents in the recent window')
           }
           valueClassName={getSuccessRateTextClass(successRate)}
         />
@@ -324,7 +324,7 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
       <section>
         <SectionHeader
           icon={Timer}
-          title={t('Latency trend (last 24h)')}
+          title={t('Latency trend')}
           description={t('Average TTFT')}
         />
         <LatencyTrendChart series={latencySeries} />
@@ -333,16 +333,16 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
       <section>
         <SectionHeader
           icon={HeartPulse}
-          title={t('Availability (last 24h)')}
+          title={t('Availability')}
           description={
             incidentCount > 0
               ? t(
-                  'Request success rate; {{incidents}} incident buckets in the last 24 hours',
+                  'Request success rate; {{incidents}} incident buckets in the recent window',
                   {
                     incidents: incidentCount,
                   }
                 )
-              : t('Request success rate sampled over the last 24 hours')
+              : t('Request success rate sampled over recent requests')
           }
           accent={
             incidentCount > 0 ? (

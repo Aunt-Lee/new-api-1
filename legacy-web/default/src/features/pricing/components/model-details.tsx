@@ -178,7 +178,7 @@ function OverviewSummaryGrid(props: { model: PricingModel }) {
   const { t } = useTranslation()
   const metricsQuery = useQuery({
     queryKey: ['perf-metrics', props.model.model_name],
-    queryFn: () => getPerfMetrics(props.model.model_name, 24),
+    queryFn: () => getPerfMetrics(props.model.model_name),
     staleTime: 60 * 1000,
   })
 

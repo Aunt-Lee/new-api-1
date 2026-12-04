@@ -405,3 +405,35 @@ func TestCacheHitRate(t *testing.T) {
 	assert.Equal(t, float64(60), point.CacheHitRate)
 	assert.Equal(t, float64(60), summarize(bucket.snapshot()).CacheHitRate)
 }
+
+func TestTruncateToLastRequests(t *testing.T) {
+	build := func() map[bucketKey]counters {
+		// Three hourly buckets per group, newest first: 200, 300, 100 requests.
+		merged := map[bucketKey]counters{}
+		for group, counts := range map[string][]int64{
+			"busy":  {200, 300, 100},
+			"quiet": {10, 10, 10},
+		} {
+			for i, count := range counts {
+				key := bucketKey{model: "m", group: group, bucketTs: int64(8200 - i*3600)}
+				merged[key] = counters{requestCount: count, cacheHitTokens: count, inputTokens: count * 2}
+			}
+		}
+		return merged
+	}
+
+	// 500-request cap keeps the two newest buckets of the busy group (200+300)
+	// and all three quiet buckets (30 total), and drops nothing else.
+	merged := build()
+	truncateToLastRequests(merged, 500)
+	assert.Len(t, merged, 5)
+	assert.Equal(t, int64(0), merged[bucketKey{model: "m", group: "busy", bucketTs: 1000}].requestCount, "oldest busy bucket must be dropped")
+	assert.Equal(t, int64(300), merged[bucketKey{model: "m", group: "busy", bucketTs: 1000 + 3600}].requestCount)
+	assert.Equal(t, int64(200), merged[bucketKey{model: "m", group: "busy", bucketTs: 1000 + 2*3600}].requestCount)
+	assert.Equal(t, int64(10), merged[bucketKey{model: "m", group: "quiet", bucketTs: 1000}].requestCount, "low-traffic groups keep every retained bucket")
+
+	// A cap of zero or negative is a no-op.
+	merged = build()
+	truncateToLastRequests(merged, 0)
+	assert.Len(t, merged, 6)
+}

@@ -117,7 +117,7 @@ export function Pricing() {
   const performanceQueries = useQueries({
     queries: cacheHitSourceModels.map((modelName) => ({
       queryKey: ['perf-metrics', modelName],
-      queryFn: () => getPerfMetrics(modelName, 24),
+      queryFn: () => getPerfMetrics(modelName),
       staleTime: 5 * 60 * 1000,
       refetchInterval: 5 * 60 * 1000,
       refetchOnMount: 'always',
@@ -465,7 +465,7 @@ export function Pricing() {
                                       )}
                                     </span>
                                     <span className='text-muted-foreground whitespace-nowrap'>
-                                      {t('24h Success rate')}{' '}
+                                      {t('Success rate')}{' '}
                                       <span
                                         className={cn(
                                           'font-mono font-medium tabular-nums',

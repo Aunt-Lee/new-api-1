@@ -24,6 +24,9 @@ type QueryParams struct {
 	Model string
 	Group string
 	Hours int
+	// LastRequests caps the aggregate at the most recent N requests per group,
+	// measured over retained hourly buckets; 0 falls back to the Hours window.
+	LastRequests int
 	// AllowedGroups restricts both the per-group results and the model summary;
 	// nil allows every group.
 	AllowedGroups []string
