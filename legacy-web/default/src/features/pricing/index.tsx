@@ -429,18 +429,23 @@ export function Pricing() {
                                       series={successRateSeries}
                                     />
                                   )}
-                                  <div className='flex flex-col items-end gap-0.5 leading-tight'>
+                                  <div className='grid grid-cols-[auto_auto] items-center gap-x-2.5 gap-y-1 leading-tight'>
                                     {showCacheHitRate && (
-                                      <span className='text-muted-foreground whitespace-nowrap'>
-                                        {t('Cache hit rate')}{' '}
-                                        <span className='font-mono font-medium tabular-nums'>
+                                      <>
+                                        <span className='text-muted-foreground whitespace-nowrap'>
+                                          {t('Cache hit rate')}
+                                        </span>
+                                        <span className='text-right font-mono font-medium tabular-nums'>
                                           {formatUptimePct(cacheHitRate)}
                                         </span>
-                                      </span>
+                                      </>
                                     )}
+                                    <span className='text-muted-foreground whitespace-nowrap'>
+                                      {t('Success rate')}
+                                    </span>
                                     <span
                                       className={cn(
-                                        'font-mono font-medium tabular-nums',
+                                        'text-right font-mono font-medium tabular-nums',
                                         getSuccessRateTextClass(
                                           successRate ?? Number.NaN
                                         )
