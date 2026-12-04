@@ -303,7 +303,7 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
                 Number.isFinite(perf.cache_hit_rate) &&
                 perf.cache_hit_rate >= CACHE_HIT_DISPLAY_THRESHOLD
                   ? formatUptimePct(perf.cache_hit_rate)
-                  : '—',
+                  : t('Insufficient data'),
             },
             {
               id: 'success',

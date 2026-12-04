@@ -427,14 +427,16 @@ export function Pricing() {
                                     />
                                   )}
                                   <div className='flex flex-col items-end gap-0.5 leading-tight'>
-                                    {showCacheHitRate && (
-                                      <span className='text-muted-foreground whitespace-nowrap'>
-                                        {t('Cache hit rate')}{' '}
+                                    <span className='text-muted-foreground whitespace-nowrap'>
+                                      {t('Cache hit rate')}{' '}
+                                      {showCacheHitRate ? (
                                         <span className='font-mono font-medium tabular-nums'>
                                           {formatUptimePct(cacheHitRate)}
                                         </span>
-                                      </span>
-                                    )}
+                                      ) : (
+                                        <span>{t('Insufficient data')}</span>
+                                      )}
+                                    </span>
                                     <span className='text-muted-foreground whitespace-nowrap'>
                                       {t('24h Success rate')}{' '}
                                       <span

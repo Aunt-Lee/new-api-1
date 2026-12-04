@@ -4368,6 +4368,7 @@
     "Success": "Success",
     "Success rate": "Success rate",
     "Cache hit rate": "Cache hit rate",
+    "Insufficient data": "Insufficient data",
     "Successfully created {{count}} API Key(s)": "Successfully created {{count}} API Key(s)",
     "Successfully created {{count}} redemption codes": "Successfully created {{count}} redemption codes",
     "Successfully deleted {{count}} API key(s)": "Successfully deleted {{count}} API key(s)",
