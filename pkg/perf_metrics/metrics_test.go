@@ -437,3 +437,25 @@ func TestTruncateToLastRequests(t *testing.T) {
 	truncateToLastRequests(merged, 0)
 	assert.Len(t, merged, 6)
 }
+
+// Chart series are capped at the newest 24 hourly buckets while summary
+// aggregates still cover every bucket in the recent-requests window.
+func TestBuildQueryResultCapsSeries(t *testing.T) {
+	merged := map[bucketKey]counters{}
+	const buckets = 30
+	for i := range buckets {
+		key := bucketKey{model: "m", group: "a", bucketTs: int64(1000 + i*3600)}
+		merged[key] = counters{requestCount: int64(i + 1), successCount: int64(i)}
+	}
+
+	result := buildQueryResult("m", merged)
+	require.Len(t, result.Groups, 1)
+	require.Len(t, result.Groups[0].Series, maxSeriesPoints)
+	assert.Equal(t, int64(1000+(buckets-maxSeriesPoints)*3600), result.Groups[0].Series[0].Ts, "series keeps the newest buckets")
+	require.Len(t, result.Series, maxSeriesPoints)
+
+	// Aggregates ignore the series cap: all 30 buckets are summed
+	// (435 successes over 465 requests), not just the newest 24.
+	require.NotNil(t, result.Summary)
+	assert.InDelta(t, 435.0/465*100, result.Summary.SuccessRate, 0.01)
+}

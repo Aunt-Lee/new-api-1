@@ -230,6 +230,11 @@ func Query(params QueryParams) (QueryResult, error) {
 	return result, nil
 }
 
+// maxSeriesPoints caps the chart series returned to clients at the most
+// recent 24 hourly buckets, matching the previous 24-hour visual window,
+// while summary aggregates still cover the full recent-requests window.
+const maxSeriesPoints = 24
+
 // truncateToLastRequests keeps, per group, the newest hourly buckets whose
 // combined request count reaches lastRequests and drops older buckets, so the
 // aggregate reflects recent traffic volume instead of a fixed time span.
@@ -557,6 +562,10 @@ func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResu
 		all.cacheHitTokens += total.cacheHitTokens
 		all.inputTokens += total.inputTokens
 
+		if len(series) > maxSeriesPoints {
+			series = series[len(series)-maxSeriesPoints:]
+		}
+
 		results = append(results, GroupResult{
 			Group:        group,
 			AvgTtftMs:    avg(total.ttftSumMs, total.ttftCount),
@@ -575,6 +584,9 @@ func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResu
 	sort.Slice(modelSeries, func(i, j int) bool {
 		return modelSeries[i].Ts < modelSeries[j].Ts
 	})
+	if len(modelSeries) > maxSeriesPoints {
+		modelSeries = modelSeries[len(modelSeries)-maxSeriesPoints:]
+	}
 
 	return QueryResult{
 		ModelName:    modelName,
