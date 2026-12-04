@@ -66,7 +66,7 @@ const GROUP_PERFORMANCE_MODELS = {
   'Claude Kiro': 'claude-sonnet-5',
   'Claude Max': 'claude-sonnet-5',
   'Gpt Pro': 'gpt-6.1-sol',
-  'Gpt Cheap': 'gpt-6.1-sol',
+  'Gpt Cheap': 'gpt-6.2-sol',
   'Gpt Plus&Team': 'gpt-6.1-sol',
   Luna: 'gpt-5.6-luna',
   'Grok Heavy': 'grok-4.5',
@@ -102,8 +102,20 @@ export function Pricing() {
     priceRate,
     usdExchangeRate,
   } = usePricingData()
+  // Fixed source models (success rate) plus every model enabled in any
+  // performance group (cache hit rate takes the best across them).
+  const cacheHitSourceModels = useMemo(() => {
+    const names = new Set<string>(PERFORMANCE_SOURCE_MODELS)
+    const perfGroups = new Set(Object.keys(GROUP_PERFORMANCE_MODELS))
+    for (const model of models) {
+      if ((model.enable_groups ?? []).some((group) => perfGroups.has(group))) {
+        names.add(model.model_name)
+      }
+    }
+    return [...names]
+  }, [models])
   const performanceQueries = useQueries({
-    queries: PERFORMANCE_SOURCE_MODELS.map((modelName) => ({
+    queries: cacheHitSourceModels.map((modelName) => ({
       queryKey: ['perf-metrics', modelName],
       queryFn: () => getPerfMetrics(modelName, 24),
       staleTime: 5 * 60 * 1000,
@@ -115,7 +127,7 @@ export function Pricing() {
   const groupSuccessRates = new Map<string, number>()
   const groupSuccessRateSeries = new Map<string, UptimeDayPoint[]>()
   const groupCacheHitRates = new Map<string, number>()
-  for (const [index, modelName] of PERFORMANCE_SOURCE_MODELS.entries()) {
+  for (const [index, modelName] of cacheHitSourceModels.entries()) {
     const groups = performanceQueries[index]?.data?.data.groups ?? []
     for (const [groupName, sourceModel] of Object.entries(
       GROUP_PERFORMANCE_MODELS
@@ -124,9 +136,6 @@ export function Pricing() {
       const performance = groups.find((group) => group.group === groupName)
       if (performance && Number.isFinite(performance.success_rate)) {
         groupSuccessRates.set(groupName, performance.success_rate)
-        if (Number.isFinite(performance.cache_hit_rate)) {
-          groupCacheHitRates.set(groupName, performance.cache_hit_rate)
-        }
         groupSuccessRateSeries.set(
           groupName,
           performance.series.map((point) => {
@@ -145,6 +154,24 @@ export function Pricing() {
         )
       }
     }
+  }
+
+  // Cache hit rate: take the best value across every model enabled in the
+  // group instead of relying on the single fixed source model.
+  const cacheHitBestByGroup = new Map<string, number>()
+  for (const [index] of cacheHitSourceModels.entries()) {
+    const groups = performanceQueries[index]?.data?.data.groups ?? []
+    for (const performance of groups) {
+      if (!Number.isFinite(performance.cache_hit_rate)) continue
+      if (!(performance.group in GROUP_PERFORMANCE_MODELS)) continue
+      const best = cacheHitBestByGroup.get(performance.group)
+      if (best === undefined || performance.cache_hit_rate > best) {
+        cacheHitBestByGroup.set(performance.group, performance.cache_hit_rate)
+      }
+    }
+  }
+  for (const [groupName, rate] of cacheHitBestByGroup) {
+    groupCacheHitRates.set(groupName, rate)
   }
 
   const visibleVendors = useMemo(() => {
