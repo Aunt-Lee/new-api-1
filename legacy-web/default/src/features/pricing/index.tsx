@@ -46,13 +46,16 @@ import {
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
+// 缓存命中率低于该阈值时不在前台展示数字，只显示占位符。
+const CACHE_HIT_DISPLAY_THRESHOLD = 80
+
 import {
   ModelDetailsDrawer,
   PelicanTestSection,
   PricingModelList,
 } from './components'
-import { LIMITED_TIME_GROUPS } from './components/pelican-test-section'
 import { UptimeSparkline } from './components/model-details-uptime-sparkline'
+import { LIMITED_TIME_GROUPS } from './components/pelican-test-section'
 import { EXCLUDED_GROUPS } from './constants'
 import { usePricingData } from './hooks/use-pricing-data'
 import type { UptimeDayPoint } from './lib/mock-stats'
@@ -111,6 +114,7 @@ export function Pricing() {
   })
   const groupSuccessRates = new Map<string, number>()
   const groupSuccessRateSeries = new Map<string, UptimeDayPoint[]>()
+  const groupCacheHitRates = new Map<string, number>()
   for (const [index, modelName] of PERFORMANCE_SOURCE_MODELS.entries()) {
     const groups = performanceQueries[index]?.data?.data.groups ?? []
     for (const [groupName, sourceModel] of Object.entries(
@@ -120,6 +124,9 @@ export function Pricing() {
       const performance = groups.find((group) => group.group === groupName)
       if (performance && Number.isFinite(performance.success_rate)) {
         groupSuccessRates.set(groupName, performance.success_rate)
+        if (Number.isFinite(performance.cache_hit_rate)) {
+          groupCacheHitRates.set(groupName, performance.cache_hit_rate)
+        }
         groupSuccessRateSeries.set(
           groupName,
           performance.series.map((point) => {
@@ -363,7 +370,9 @@ export function Pricing() {
                                             </span>
                                           )}
                                           {group}
-                                          {LIMITED_TIME_GROUPS.includes(group) && (
+                                          {LIMITED_TIME_GROUPS.includes(
+                                            group
+                                          ) && (
                                             <Badge
                                               variant='outline'
                                               className='ml-1.5 h-4 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] leading-none font-semibold text-amber-600 dark:text-amber-400'
@@ -396,35 +405,50 @@ export function Pricing() {
                               const successRate = groupSuccessRates.get(group)
                               const successRateSeries =
                                 groupSuccessRateSeries.get(group) ?? []
+                              const cacheHitRate =
+                                groupCacheHitRates.get(group) ?? Number.NaN
+                              const showCacheHitRate =
+                                Number.isFinite(cacheHitRate) &&
+                                cacheHitRate >= CACHE_HIT_DISPLAY_THRESHOLD
 
                               return (
                                 <div
                                   key={group}
-                                  className='flex items-center gap-2'
+                                  className='flex flex-col items-end gap-0.5'
                                 >
-                                  <span
-                                    className='text-muted-foreground max-w-32 truncate font-mono'
-                                    title={sourceModel}
-                                  >
-                                    {sourceModel}
-                                  </span>
-                                  {successRateSeries.length > 0 && (
-                                    <UptimeSparkline
-                                      size='sm'
-                                      showOverall={false}
-                                      series={successRateSeries}
-                                    />
+                                  {showCacheHitRate && (
+                                    <span className='text-muted-foreground/80 font-mono text-[10px] tabular-nums'>
+                                      {t('Cache hit rate')}{' '}
+                                      {formatUptimePct(cacheHitRate)}
+                                    </span>
                                   )}
-                                  <span
-                                    className={cn(
-                                      'font-mono font-medium tabular-nums',
-                                      getSuccessRateTextClass(
-                                        successRate ?? Number.NaN
-                                      )
+                                  <div className='flex items-center gap-2'>
+                                    <span
+                                      className='text-muted-foreground max-w-32 truncate font-mono'
+                                      title={sourceModel}
+                                    >
+                                      {sourceModel}
+                                    </span>
+                                    {successRateSeries.length > 0 && (
+                                      <UptimeSparkline
+                                        size='sm'
+                                        showOverall={false}
+                                        series={successRateSeries}
+                                      />
                                     )}
-                                  >
-                                    {formatUptimePct(successRate ?? Number.NaN)}
-                                  </span>
+                                    <span
+                                      className={cn(
+                                        'font-mono font-medium tabular-nums',
+                                        getSuccessRateTextClass(
+                                          successRate ?? Number.NaN
+                                        )
+                                      )}
+                                    >
+                                      {formatUptimePct(
+                                        successRate ?? Number.NaN
+                                      )}
+                                    </span>
+                                  </div>
                                 </div>
                               )
                             })}
