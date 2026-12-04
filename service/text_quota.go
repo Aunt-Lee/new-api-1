@@ -558,5 +558,13 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	})
 	relayInfo.PerformanceOutputTokens = int64(summary.CompletionTokens)
 	relayInfo.PerformanceCacheHitTokens = int64(summary.CacheTokens)
-	relayInfo.PerformanceInputTokens = int64(summary.PromptTokens)
+	// Anthropic-style usage reports cache reads/writes separately from
+	// PromptTokens; add them back so the cache-hit-rate denominator covers
+	// every input token (OpenRouter Claude billing already had them removed
+	// above, so this restores the true total for both paths).
+	performanceInput := summary.PromptTokens
+	if summary.IsClaudeUsageSemantic {
+		performanceInput += summary.CacheTokens + summary.CacheCreationTokens
+	}
+	relayInfo.PerformanceInputTokens = int64(performanceInput)
 }

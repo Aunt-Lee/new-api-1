@@ -404,7 +404,24 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 	})
 	relayInfo.PerformanceOutputTokens = int64(usage.CompletionTokens)
 	relayInfo.PerformanceCacheHitTokens = int64(usage.PromptTokensDetails.CachedTokens)
-	relayInfo.PerformanceInputTokens = int64(usage.PromptTokens)
+	relayInfo.PerformanceInputTokens = performanceInputTokens(usage)
+}
+
+// performanceInputTokens returns the total input token count for the
+// performance cache-hit-rate metric. OpenAI-style usage already counts cached
+// tokens inside PromptTokens, but Anthropic-style usage reports cache reads
+// and writes separately from input_tokens, so they must be added back;
+// otherwise the hit rate would exceed 100% and be clamped.
+func performanceInputTokens(usage *dto.Usage) int64 {
+	if usage == nil {
+		return 0
+	}
+	total := usage.PromptTokens
+	if usage.UsageSemantic == dto.BillingUsageSemanticAnthropic {
+		total += usage.PromptTokensDetails.CachedTokens
+		total += usage.PromptTokensDetails.CacheCreationTokensTotal()
+	}
+	return int64(total)
 }
 
 func PreConsumeTokenQuota(relayInfo *relaycommon.RelayInfo, quota int) error {

@@ -1705,3 +1705,26 @@ func TestPostTextConsumeQuotaLogsMissingUsageAsStructuredContent(t *testing.T) {
 		map[string]any{"key": "Upstream returned no usage, so nothing was charged (possibly an upstream timeout)"},
 	}, other["content_parts"])
 }
+
+func TestPerformanceInputTokens(t *testing.T) {
+	// OpenAI-style usage already includes cached tokens in PromptTokens.
+	openai := &dto.Usage{
+		PromptTokens:     1000,
+		CompletionTokens: 10,
+	}
+	openai.PromptTokensDetails.CachedTokens = 400
+	require.Equal(t, int64(1000), performanceInputTokens(openai))
+
+	// Anthropic-style usage reports cache reads/writes separately from
+	// input_tokens, so they must be added back.
+	anthropic := &dto.Usage{
+		PromptTokens:     251,
+		CompletionTokens: 10,
+	}
+	anthropic.UsageSemantic = dto.BillingUsageSemanticAnthropic
+	anthropic.PromptTokensDetails.CachedTokens = 14540
+	anthropic.PromptTokensDetails.CacheWriteTokens = 300
+	require.Equal(t, int64(251+14540+300), performanceInputTokens(anthropic))
+
+	require.Equal(t, int64(0), performanceInputTokens(nil))
+}
