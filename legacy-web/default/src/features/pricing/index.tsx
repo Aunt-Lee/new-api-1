@@ -159,29 +159,31 @@ export function Pricing() {
   }
 
   // Cache hit rate: take the best value across every model enabled in the
-  // group instead of relying on the single fixed source model. The window
-  // request count is per group, so any query of that group reports it.
-  const cacheHitBestByGroup = new Map<string, number>()
-  const cacheHitRequestCounts = new Map<string, number>()
+  // group instead of relying on the single fixed source model. The request
+  // count is stored alongside the rate because the recent-requests window
+  // is per model query, so the count backs the exact rate being shown.
+  const cacheHitBestByGroup = new Map<
+    string,
+    { rate: number; requests: number }
+  >()
   for (const [index] of cacheHitSourceModels.entries()) {
     const groups = performanceQueries[index]?.data?.data.groups ?? []
     for (const performance of groups) {
       if (!(performance.group in GROUP_PERFORMANCE_MODELS)) continue
-      if (Number.isFinite(performance.request_count)) {
-        cacheHitRequestCounts.set(
-          performance.group,
-          performance.request_count
-        )
-      }
       if (!Number.isFinite(performance.cache_hit_rate)) continue
       const best = cacheHitBestByGroup.get(performance.group)
-      if (best === undefined || performance.cache_hit_rate > best) {
-        cacheHitBestByGroup.set(performance.group, performance.cache_hit_rate)
+      if (!best || performance.cache_hit_rate > best.rate) {
+        cacheHitBestByGroup.set(performance.group, {
+          rate: performance.cache_hit_rate,
+          requests: performance.request_count ?? 0,
+        })
       }
     }
   }
-  for (const [groupName, rate] of cacheHitBestByGroup) {
-    groupCacheHitRates.set(groupName, rate)
+  const cacheHitRequestCounts = new Map<string, number>()
+  for (const [groupName, best] of cacheHitBestByGroup) {
+    groupCacheHitRates.set(groupName, best.rate)
+    cacheHitRequestCounts.set(groupName, best.requests)
   }
 
   const visibleVendors = useMemo(() => {
