@@ -393,10 +393,7 @@ export function Pricing() {
                           </Tabs>
                         </div>
                         {activePerformanceGroups.length > 0 && (
-                          <div className='flex shrink-0 items-center gap-2 border-l pl-3 text-xs'>
-                            <span className='text-muted-foreground'>
-                              {t('24h Success rate')}
-                            </span>
+                          <div className='flex shrink-0 items-center gap-3 border-l pl-3 text-xs'>
                             {activePerformanceGroups.map((group) => {
                               const sourceModel =
                                 GROUP_PERFORMANCE_MODELS[
@@ -429,31 +426,29 @@ export function Pricing() {
                                       series={successRateSeries}
                                     />
                                   )}
-                                  <div className='grid grid-cols-[auto_auto] items-center gap-x-2.5 gap-y-1 leading-tight'>
+                                  <div className='flex flex-col items-end gap-0.5 leading-tight'>
                                     {showCacheHitRate && (
-                                      <>
-                                        <span className='text-muted-foreground whitespace-nowrap'>
-                                          {t('Cache hit rate')}
-                                        </span>
-                                        <span className='text-right font-mono font-medium tabular-nums'>
+                                      <span className='text-muted-foreground whitespace-nowrap'>
+                                        {t('Cache hit rate')}{' '}
+                                        <span className='font-mono font-medium tabular-nums'>
                                           {formatUptimePct(cacheHitRate)}
                                         </span>
-                                      </>
+                                      </span>
                                     )}
                                     <span className='text-muted-foreground whitespace-nowrap'>
-                                      {t('Success rate')}
-                                    </span>
-                                    <span
-                                      className={cn(
-                                        'text-right font-mono font-medium tabular-nums',
-                                        getSuccessRateTextClass(
+                                      {t('24h Success rate')}{' '}
+                                      <span
+                                        className={cn(
+                                          'font-mono font-medium tabular-nums',
+                                          getSuccessRateTextClass(
+                                            successRate ?? Number.NaN
+                                          )
+                                        )}
+                                      >
+                                        {formatUptimePct(
                                           successRate ?? Number.NaN
-                                        )
-                                      )}
-                                    >
-                                      {formatUptimePct(
-                                        successRate ?? Number.NaN
-                                      )}
+                                        )}
+                                      </span>
                                     </span>
                                   </div>
                                 </div>
