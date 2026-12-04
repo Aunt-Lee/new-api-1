@@ -573,6 +573,7 @@ func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResu
 			SuccessRate:  successRate(total),
 			AvgTps:       avgTps(total),
 			CacheHitRate: cacheHitRate(total),
+			RequestCount: total.requestCount,
 			Series:       series,
 		})
 	}

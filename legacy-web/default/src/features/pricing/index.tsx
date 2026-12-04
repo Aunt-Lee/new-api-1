@@ -47,7 +47,6 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
 // 缓存命中率低于该阈值时不在前台展示数字，只显示占位符。
-const CACHE_HIT_DISPLAY_THRESHOLD = 80
 
 import {
   ModelDetailsDrawer,
@@ -74,6 +73,9 @@ const GROUP_PERFORMANCE_MODELS = {
   'DeepSeek-Pro': 'deepseek-v4-pro-0813',
   'DeepSeek-Flash': 'deepseek-v4.1-flash-1017',
 } as const
+
+// Cache hit rate shows a number only once the recent-requests window is full.
+const CACHE_HIT_MIN_REQUESTS = 5000
 
 // Vendor tags keyed by lowercased vendor name.
 const VENDOR_TAGS: Record<string, string> = {
@@ -157,13 +159,21 @@ export function Pricing() {
   }
 
   // Cache hit rate: take the best value across every model enabled in the
-  // group instead of relying on the single fixed source model.
+  // group instead of relying on the single fixed source model. The window
+  // request count is per group, so any query of that group reports it.
   const cacheHitBestByGroup = new Map<string, number>()
+  const cacheHitRequestCounts = new Map<string, number>()
   for (const [index] of cacheHitSourceModels.entries()) {
     const groups = performanceQueries[index]?.data?.data.groups ?? []
     for (const performance of groups) {
-      if (!Number.isFinite(performance.cache_hit_rate)) continue
       if (!(performance.group in GROUP_PERFORMANCE_MODELS)) continue
+      if (Number.isFinite(performance.request_count)) {
+        cacheHitRequestCounts.set(
+          performance.group,
+          performance.request_count
+        )
+      }
+      if (!Number.isFinite(performance.cache_hit_rate)) continue
       const best = cacheHitBestByGroup.get(performance.group)
       if (best === undefined || performance.cache_hit_rate > best) {
         cacheHitBestByGroup.set(performance.group, performance.cache_hit_rate)
@@ -433,7 +443,8 @@ export function Pricing() {
                                 groupCacheHitRates.get(group) ?? Number.NaN
                               const showCacheHitRate =
                                 Number.isFinite(cacheHitRate) &&
-                                cacheHitRate >= CACHE_HIT_DISPLAY_THRESHOLD
+                                (cacheHitRequestCounts.get(group) ?? 0) >=
+                                  CACHE_HIT_MIN_REQUESTS
 
                               return (
                                 <div

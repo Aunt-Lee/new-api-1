@@ -56,6 +56,7 @@ type GroupResult struct {
 	SuccessRate  float64       `json:"success_rate"`
 	AvgTps       float64       `json:"avg_tps"`
 	CacheHitRate float64       `json:"cache_hit_rate"`
+	RequestCount int64         `json:"request_count"`
 	Series       []BucketPoint `json:"series"`
 }
 

@@ -453,6 +453,7 @@ func TestBuildQueryResultCapsSeries(t *testing.T) {
 	require.Len(t, result.Groups[0].Series, maxSeriesPoints)
 	assert.Equal(t, int64(1000+(buckets-maxSeriesPoints)*3600), result.Groups[0].Series[0].Ts, "series keeps the newest buckets")
 	require.Len(t, result.Series, maxSeriesPoints)
+	assert.Equal(t, int64(465), result.Groups[0].RequestCount)
 
 	// Aggregates ignore the series cap: all 30 buckets are summed
 	// (435 successes over 465 requests), not just the newest 24.

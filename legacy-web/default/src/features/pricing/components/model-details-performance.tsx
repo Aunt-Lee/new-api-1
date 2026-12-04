@@ -41,8 +41,8 @@ import type { PricingModel } from '../types'
 import { LatencyTrendChart, UptimeTrendChart } from './model-details-charts'
 import { UptimeSparkline } from './model-details-uptime-sparkline'
 
-// 缓存命中率低于该阈值时不在前台展示数字，只显示占位符。
-const CACHE_HIT_DISPLAY_THRESHOLD = 80
+// 缓存命中率仅在分组窗口凑满 5000 条请求后展示数字，否则显示占位符。
+const CACHE_HIT_MIN_REQUESTS = 5000
 
 function StatCard(props: {
   icon: React.ComponentType<{ className?: string }>
@@ -82,6 +82,7 @@ type PerformanceRow = {
   success_rate: number
   avg_tps: number
   cache_hit_rate: number
+  request_count: number
 }
 
 function toUptimePct(value: number): number {
@@ -185,6 +186,7 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
         success_rate: group.success_rate,
         avg_tps: group.avg_tps,
         cache_hit_rate: group.cache_hit_rate,
+        request_count: group.request_count,
       })),
     [groups]
   )
@@ -301,7 +303,7 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
               cellClassName: tableStyles.compactNumericCell,
               cell: (perf) =>
                 Number.isFinite(perf.cache_hit_rate) &&
-                perf.cache_hit_rate >= CACHE_HIT_DISPLAY_THRESHOLD
+                perf.request_count >= CACHE_HIT_MIN_REQUESTS
                   ? formatUptimePct(perf.cache_hit_rate)
                   : t('Insufficient data'),
             },
