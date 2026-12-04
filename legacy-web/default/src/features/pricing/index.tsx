@@ -414,27 +414,29 @@ export function Pricing() {
                               return (
                                 <div
                                   key={group}
-                                  className='flex flex-col items-end gap-0.5'
+                                  className='flex items-center gap-2'
                                 >
-                                  {showCacheHitRate && (
-                                    <span className='text-muted-foreground/80 font-mono text-[10px] tabular-nums'>
-                                      {t('Cache hit rate')}{' '}
-                                      {formatUptimePct(cacheHitRate)}
-                                    </span>
+                                  <span
+                                    className='text-muted-foreground max-w-32 truncate font-mono'
+                                    title={sourceModel}
+                                  >
+                                    {sourceModel}
+                                  </span>
+                                  {successRateSeries.length > 0 && (
+                                    <UptimeSparkline
+                                      size='sm'
+                                      showOverall={false}
+                                      series={successRateSeries}
+                                    />
                                   )}
-                                  <div className='flex items-center gap-2'>
-                                    <span
-                                      className='text-muted-foreground max-w-32 truncate font-mono'
-                                      title={sourceModel}
-                                    >
-                                      {sourceModel}
-                                    </span>
-                                    {successRateSeries.length > 0 && (
-                                      <UptimeSparkline
-                                        size='sm'
-                                        showOverall={false}
-                                        series={successRateSeries}
-                                      />
+                                  <div className='flex flex-col items-end gap-0.5 leading-tight'>
+                                    {showCacheHitRate && (
+                                      <span className='text-muted-foreground whitespace-nowrap'>
+                                        {t('Cache hit rate')}{' '}
+                                        <span className='font-mono font-medium tabular-nums'>
+                                          {formatUptimePct(cacheHitRate)}
+                                        </span>
+                                      </span>
                                     )}
                                     <span
                                       className={cn(
