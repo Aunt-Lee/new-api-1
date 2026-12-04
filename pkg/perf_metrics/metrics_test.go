@@ -378,3 +378,30 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 		})
 	}
 }
+
+func TestCacheHitRate(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value counters
+		want  float64
+	}{
+		{"no input tokens reports zero", counters{}, 0},
+		{"no cache usage reports zero", counters{inputTokens: 1000}, 0},
+		{"half of input tokens cached", counters{inputTokens: 1000, cacheHitTokens: 500}, 50},
+		{"all input tokens cached", counters{inputTokens: 800, cacheHitTokens: 800}, 100},
+		{"impossible cache count is clamped", counters{inputTokens: 100, cacheHitTokens: 150}, 100},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, cacheHitRate(tc.value))
+		})
+	}
+
+	bucket := &atomicBucket{}
+	bucket.add(Sample{InputTokens: 200, CacheHitTokens: 60})
+	bucket.add(Sample{InputTokens: 300, CacheHitTokens: 240})
+	assert.Equal(t, float64(60), cacheHitRate(bucket.snapshot()))
+
+	point := bucketPoint(123, bucket.snapshot())
+	assert.Equal(t, float64(60), point.CacheHitRate)
+	assert.Equal(t, float64(60), summarize(bucket.snapshot()).CacheHitRate)
+}

@@ -8,14 +8,16 @@ type Store interface {
 }
 
 type Sample struct {
-	Model        string
-	Group        string
-	LatencyMs    int64
-	TtftMs       int64
-	HasTtft      bool
-	Success      bool
-	OutputTokens int64
-	GenerationMs int64
+	Model          string
+	Group          string
+	LatencyMs      int64
+	TtftMs         int64
+	HasTtft        bool
+	Success        bool
+	OutputTokens   int64
+	GenerationMs   int64
+	CacheHitTokens int64
+	InputTokens    int64
 }
 
 type QueryParams struct {
@@ -32,6 +34,7 @@ type Summary struct {
 	AvgLatencyMs int64   `json:"avg_latency_ms"`
 	SuccessRate  float64 `json:"success_rate"`
 	AvgTps       float64 `json:"avg_tps"`
+	CacheHitRate float64 `json:"cache_hit_rate"`
 }
 
 type BucketPoint struct {
@@ -40,6 +43,7 @@ type BucketPoint struct {
 	AvgLatencyMs int64   `json:"avg_latency_ms"`
 	SuccessRate  float64 `json:"success_rate"`
 	AvgTps       float64 `json:"avg_tps"`
+	CacheHitRate float64 `json:"cache_hit_rate"`
 }
 
 type GroupResult struct {
@@ -48,6 +52,7 @@ type GroupResult struct {
 	AvgLatencyMs int64         `json:"avg_latency_ms"`
 	SuccessRate  float64       `json:"success_rate"`
 	AvgTps       float64       `json:"avg_tps"`
+	CacheHitRate float64       `json:"cache_hit_rate"`
 	Series       []BucketPoint `json:"series"`
 }
 
@@ -99,6 +104,8 @@ type counters struct {
 	ttftCount      int64
 	outputTokens   int64
 	generationMs   int64
+	cacheHitTokens int64
+	inputTokens    int64
 }
 
 type atomicBucket struct {
@@ -109,6 +116,8 @@ type atomicBucket struct {
 	ttftCount      atomic.Int64
 	outputTokens   atomic.Int64
 	generationMs   atomic.Int64
+	cacheHitTokens atomic.Int64
+	inputTokens    atomic.Int64
 }
 
 func (b *atomicBucket) add(sample Sample) {
@@ -127,6 +136,12 @@ func (b *atomicBucket) add(sample Sample) {
 		b.outputTokens.Add(sample.OutputTokens)
 		b.generationMs.Add(sample.GenerationMs)
 	}
+	if sample.CacheHitTokens > 0 {
+		b.cacheHitTokens.Add(sample.CacheHitTokens)
+	}
+	if sample.InputTokens > 0 {
+		b.inputTokens.Add(sample.InputTokens)
+	}
 }
 
 func (b *atomicBucket) snapshot() counters {
@@ -138,6 +153,8 @@ func (b *atomicBucket) snapshot() counters {
 		ttftCount:      b.ttftCount.Load(),
 		outputTokens:   b.outputTokens.Load(),
 		generationMs:   b.generationMs.Load(),
+		cacheHitTokens: b.cacheHitTokens.Load(),
+		inputTokens:    b.inputTokens.Load(),
 	}
 }
 
@@ -150,6 +167,8 @@ func (b *atomicBucket) drain() counters {
 		ttftCount:      b.ttftCount.Swap(0),
 		outputTokens:   b.outputTokens.Swap(0),
 		generationMs:   b.generationMs.Swap(0),
+		cacheHitTokens: b.cacheHitTokens.Swap(0),
+		inputTokens:    b.inputTokens.Swap(0),
 	}
 }
 
@@ -174,5 +193,11 @@ func (b *atomicBucket) addCounters(c counters) {
 	}
 	if c.generationMs != 0 {
 		b.generationMs.Add(c.generationMs)
+	}
+	if c.cacheHitTokens != 0 {
+		b.cacheHitTokens.Add(c.cacheHitTokens)
+	}
+	if c.inputTokens != 0 {
+		b.inputTokens.Add(c.inputTokens)
 	}
 }

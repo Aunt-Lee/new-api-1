@@ -41,6 +41,9 @@ import type { PricingModel } from '../types'
 import { LatencyTrendChart, UptimeTrendChart } from './model-details-charts'
 import { UptimeSparkline } from './model-details-uptime-sparkline'
 
+// 缓存命中率低于该阈值时不在前台展示数字，只显示占位符。
+const CACHE_HIT_DISPLAY_THRESHOLD = 80
+
 function StatCard(props: {
   icon: React.ComponentType<{ className?: string }>
   label: string
@@ -78,6 +81,7 @@ type PerformanceRow = {
   avg_latency_ms: number
   success_rate: number
   avg_tps: number
+  cache_hit_rate: number
 }
 
 function toUptimePct(value: number): number {
@@ -180,6 +184,7 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
         avg_latency_ms: group.avg_latency_ms,
         success_rate: group.success_rate,
         avg_tps: group.avg_tps,
+        cache_hit_rate: group.cache_hit_rate,
       })),
     [groups]
   )
@@ -288,6 +293,17 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
               className: tableStyles.compactHeaderCellRight,
               cellClassName: tableStyles.compactMutedNumericCell,
               cell: (perf) => formatLatency(perf.avg_latency_ms),
+            },
+            {
+              id: 'cache-hit',
+              header: t('Cache hit rate'),
+              className: tableStyles.compactHeaderCellRight,
+              cellClassName: tableStyles.compactNumericCell,
+              cell: (perf) =>
+                Number.isFinite(perf.cache_hit_rate) &&
+                perf.cache_hit_rate >= CACHE_HIT_DISPLAY_THRESHOLD
+                  ? formatUptimePct(perf.cache_hit_rate)
+                  : '—',
             },
             {
               id: 'success',

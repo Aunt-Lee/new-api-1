@@ -228,7 +228,12 @@ type RelayInfo struct {
 	requestInferredToolKey string
 	// PerformanceOutputTokens is captured by settlement and sampled once at
 	// the request boundary, independently of billing success or failure.
-	PerformanceOutputTokens      int64
+	PerformanceOutputTokens int64
+	// PerformanceCacheHitTokens / PerformanceInputTokens carry the normalized
+	// prompt cache usage for the per-group cache hit rate metric. They are set
+	// by settlement alongside PerformanceOutputTokens.
+	PerformanceCacheHitTokens    int64
+	PerformanceInputTokens       int64
 	PerformanceBusinessRejection bool
 
 	// convOptions caches the converter settings snapshot (see ConvOptions).

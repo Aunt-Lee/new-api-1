@@ -22,7 +22,7 @@ var hotBuckets sync.Map
 
 // seriesSchema is a stable client cache/schema marker. Do not change it when
 // hiding fields or making response-only privacy hardening changes.
-const seriesSchema = "dbcd0a3c01b55203"
+const seriesSchema = "7c1e9a4b2d8f6053"
 
 // MaxRecentModels bounds the historical lookups made by one summary request.
 const MaxRecentModels = 50
@@ -58,14 +58,16 @@ func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr 
 		generationMs = latencyMs
 	}
 	Record(Sample{
-		Model:        info.OriginModelName,
-		Group:        info.UsingGroup,
-		LatencyMs:    latencyMs,
-		TtftMs:       ttftMs,
-		HasTtft:      hasTtft,
-		Success:      outcome == OutcomeSuccess,
-		OutputTokens: info.PerformanceOutputTokens,
-		GenerationMs: generationMs,
+		Model:          info.OriginModelName,
+		Group:          info.UsingGroup,
+		LatencyMs:      latencyMs,
+		TtftMs:         ttftMs,
+		HasTtft:        hasTtft,
+		Success:        outcome == OutcomeSuccess,
+		OutputTokens:   info.PerformanceOutputTokens,
+		GenerationMs:   generationMs,
+		CacheHitTokens: info.PerformanceCacheHitTokens,
+		InputTokens:    info.PerformanceInputTokens,
 	})
 }
 
@@ -184,6 +186,8 @@ func Query(params QueryParams) (QueryResult, error) {
 			ttftCount:      row.TtftCount,
 			outputTokens:   row.OutputTokens,
 			generationMs:   row.GenerationMs,
+			cacheHitTokens: row.CacheHitTokens,
+			inputTokens:    row.InputTokens,
 		})
 	}
 
@@ -254,6 +258,8 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 			totalLatencyMs: row.TotalLatencyMs,
 			outputTokens:   row.OutputTokens,
 			generationMs:   row.GenerationMs,
+			cacheHitTokens: row.CacheHitTokens,
+			inputTokens:    row.InputTokens,
 		}
 		mergeModelBucket(modelBuckets, row.ModelName, row.BucketTs, value)
 	}
@@ -318,6 +324,8 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 		all.totalLatencyMs += total.totalLatencyMs
 		all.outputTokens += total.outputTokens
 		all.generationMs += total.generationMs
+		all.cacheHitTokens += total.cacheHitTokens
+		all.inputTokens += total.inputTokens
 		avgLatency := total.totalLatencyMs / total.requestCount
 		successRate := float64(total.successCount) / float64(total.requestCount) * 100
 		avgTps := 0.0
@@ -355,6 +363,8 @@ func mergeModelTotals(totals map[string]counters, modelName string, value counte
 	current.ttftCount += value.ttftCount
 	current.outputTokens += value.outputTokens
 	current.generationMs += value.generationMs
+	current.cacheHitTokens += value.cacheHitTokens
+	current.inputTokens += value.inputTokens
 	totals[modelName] = current
 }
 
@@ -373,6 +383,8 @@ func mergeModelBucket(modelBuckets map[string]map[int64]counters, modelName stri
 	current.ttftCount += value.ttftCount
 	current.outputTokens += value.outputTokens
 	current.generationMs += value.generationMs
+	current.cacheHitTokens += value.cacheHitTokens
+	current.inputTokens += value.inputTokens
 	modelBuckets[modelName][bucketTs] = current
 }
 
@@ -442,6 +454,8 @@ func mergeCounters(merged map[bucketKey]counters, key bucketKey, value counters)
 	current.ttftCount += value.ttftCount
 	current.outputTokens += value.outputTokens
 	current.generationMs += value.generationMs
+	current.cacheHitTokens += value.cacheHitTokens
+	current.inputTokens += value.inputTokens
 	merged[key] = current
 }
 
@@ -488,6 +502,8 @@ func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResu
 			total.ttftCount += value.ttftCount
 			total.outputTokens += value.outputTokens
 			total.generationMs += value.generationMs
+			total.cacheHitTokens += value.cacheHitTokens
+			total.inputTokens += value.inputTokens
 			series = append(series, bucketPoint(ts, value))
 		}
 		all.requestCount += total.requestCount
@@ -495,6 +511,8 @@ func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResu
 		all.totalLatencyMs += total.totalLatencyMs
 		all.outputTokens += total.outputTokens
 		all.generationMs += total.generationMs
+		all.cacheHitTokens += total.cacheHitTokens
+		all.inputTokens += total.inputTokens
 
 		results = append(results, GroupResult{
 			Group:        group,
@@ -502,6 +520,7 @@ func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResu
 			AvgLatencyMs: avg(total.totalLatencyMs, total.requestCount),
 			SuccessRate:  successRate(total),
 			AvgTps:       avgTps(total),
+			CacheHitRate: cacheHitRate(total),
 			Series:       series,
 		})
 	}
@@ -533,6 +552,7 @@ func summarize(total counters) *Summary {
 		AvgLatencyMs: avg(total.totalLatencyMs, total.requestCount),
 		SuccessRate:  math.Round(successRate(total)*100) / 100,
 		AvgTps:       math.Round(avgTps(total)*100) / 100,
+		CacheHitRate: math.Round(cacheHitRate(total)*100) / 100,
 	}
 }
 
@@ -543,6 +563,7 @@ func bucketPoint(ts int64, value counters) BucketPoint {
 		AvgLatencyMs: avg(value.totalLatencyMs, value.requestCount),
 		SuccessRate:  successRate(value),
 		AvgTps:       avgTps(value),
+		CacheHitRate: math.Round(cacheHitRate(value)*100) / 100,
 	}
 }
 
@@ -565,6 +586,16 @@ func avgTps(value counters) float64 {
 		return 0
 	}
 	return float64(value.outputTokens) / (float64(value.generationMs) / 1000)
+}
+
+// cacheHitRate is the share of input tokens served from prompt cache, in
+// percent. Channels that do not report cache usage yield zero rather than a
+// fabricated value.
+func cacheHitRate(value counters) float64 {
+	if value.inputTokens <= 0 || value.cacheHitTokens <= 0 {
+		return 0
+	}
+	return min(float64(value.cacheHitTokens)/float64(value.inputTokens)*100, 100)
 }
 
 func recordRedis(key bucketKey, sample Sample) {
@@ -590,6 +621,12 @@ func recordRedis(key bucketKey, sample Sample) {
 	if sample.OutputTokens > 0 && sample.GenerationMs > 0 {
 		pipe.HIncrBy(ctx, redisKey, "out", sample.OutputTokens)
 		pipe.HIncrBy(ctx, redisKey, "gen_ms", sample.GenerationMs)
+	}
+	if sample.CacheHitTokens > 0 {
+		pipe.HIncrBy(ctx, redisKey, "cache", sample.CacheHitTokens)
+	}
+	if sample.InputTokens > 0 {
+		pipe.HIncrBy(ctx, redisKey, "in", sample.InputTokens)
 	}
 	pipe.Expire(ctx, redisKey, time.Hour)
 	_, _ = pipe.Exec(ctx)
