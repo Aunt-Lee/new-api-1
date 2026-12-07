@@ -80,15 +80,16 @@ func cleanupExpiredMetrics(retentionDays int) {
 
 func redisCounters(values map[string]string) counters {
 	return counters{
-		requestCount:   parseRedisInt(values["req"]),
-		successCount:   parseRedisInt(values["ok"]),
-		totalLatencyMs: parseRedisInt(values["lat"]),
-		ttftSumMs:      parseRedisInt(values["ttft"]),
-		ttftCount:      parseRedisInt(values["ttft_n"]),
-		outputTokens:   parseRedisInt(values["out"]),
-		generationMs:   parseRedisInt(values["gen_ms"]),
-		cacheHitTokens: parseRedisInt(values["cache"]),
-		inputTokens:    parseRedisInt(values["in"]),
+		requestCount:      parseRedisInt(values["req"]),
+		tokenRequestCount: parseRedisInt(values["tk_req"]),
+		successCount:      parseRedisInt(values["ok"]),
+		totalLatencyMs:    parseRedisInt(values["lat"]),
+		ttftSumMs:         parseRedisInt(values["ttft"]),
+		ttftCount:         parseRedisInt(values["ttft_n"]),
+		outputTokens:      parseRedisInt(values["out"]),
+		generationMs:      parseRedisInt(values["gen_ms"]),
+		cacheHitTokens:    parseRedisInt(values["cache"]),
+		inputTokens:       parseRedisInt(values["in"]),
 	}
 }
 

@@ -185,15 +185,16 @@ func Query(params QueryParams) (QueryResult, error) {
 			group:    row.Group,
 			bucketTs: row.BucketTs,
 		}, counters{
-			requestCount:   row.RequestCount,
-			successCount:   row.SuccessCount,
-			totalLatencyMs: row.TotalLatencyMs,
-			ttftSumMs:      row.TtftSumMs,
-			ttftCount:      row.TtftCount,
-			outputTokens:   row.OutputTokens,
-			generationMs:   row.GenerationMs,
-			cacheHitTokens: row.CacheHitTokens,
-			inputTokens:    row.InputTokens,
+			requestCount:      row.RequestCount,
+			tokenRequestCount: tokenRequestsFromRow(row.RequestCount, row.InputTokens),
+			successCount:      row.SuccessCount,
+			totalLatencyMs:    row.TotalLatencyMs,
+			ttftSumMs:         row.TtftSumMs,
+			ttftCount:         row.TtftCount,
+			outputTokens:      row.OutputTokens,
+			generationMs:      row.GenerationMs,
+			cacheHitTokens:    row.CacheHitTokens,
+			inputTokens:       row.InputTokens,
 		})
 	}
 
@@ -368,6 +369,7 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 			continue
 		}
 		all.requestCount += total.requestCount
+		all.tokenRequestCount += total.tokenRequestCount
 		all.successCount += total.successCount
 		all.totalLatencyMs += total.totalLatencyMs
 		all.outputTokens += total.outputTokens
@@ -425,6 +427,7 @@ func mergeModelBucket(modelBuckets map[string]map[int64]counters, modelName stri
 	}
 	current := modelBuckets[modelName][bucketTs]
 	current.requestCount += value.requestCount
+	current.tokenRequestCount += value.tokenRequestCount
 	current.successCount += value.successCount
 	current.totalLatencyMs += value.totalLatencyMs
 	current.ttftSumMs += value.ttftSumMs
@@ -490,12 +493,22 @@ func bucketStart(ts int64) int64 {
 	return ts - (ts % bucketSeconds)
 }
 
+// tokenRequestsFromRow reconstructs the token-reporting request count for
+// persisted hourly buckets, which do not store a separate counter.
+func tokenRequestsFromRow(requestCount, inputTokens int64) int64 {
+	if inputTokens > 0 {
+		return requestCount
+	}
+	return 0
+}
+
 func mergeCounters(merged map[bucketKey]counters, key bucketKey, value counters) {
 	if value.requestCount == 0 {
 		return
 	}
 	current := merged[key]
 	current.requestCount += value.requestCount
+	current.tokenRequestCount += value.tokenRequestCount
 	current.successCount += value.successCount
 	current.totalLatencyMs += value.totalLatencyMs
 	current.ttftSumMs += value.ttftSumMs
@@ -544,6 +557,7 @@ func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResu
 		for _, ts := range timestamps {
 			value := buckets[ts]
 			total.requestCount += value.requestCount
+			total.tokenRequestCount += value.tokenRequestCount
 			total.successCount += value.successCount
 			total.totalLatencyMs += value.totalLatencyMs
 			total.ttftSumMs += value.ttftSumMs
@@ -567,14 +581,15 @@ func buildQueryResult(modelName string, merged map[bucketKey]counters) QueryResu
 		}
 
 		results = append(results, GroupResult{
-			Group:        group,
-			AvgTtftMs:    avg(total.ttftSumMs, total.ttftCount),
-			AvgLatencyMs: avg(total.totalLatencyMs, total.requestCount),
-			SuccessRate:  successRate(total),
-			AvgTps:       avgTps(total),
-			CacheHitRate: cacheHitRate(total),
-			RequestCount: total.requestCount,
-			Series:       series,
+			Group:             group,
+			AvgTtftMs:         avg(total.ttftSumMs, total.ttftCount),
+			AvgLatencyMs:      avg(total.totalLatencyMs, total.requestCount),
+			SuccessRate:       successRate(total),
+			AvgTps:            avgTps(total),
+			CacheHitRate:      cacheHitRate(total),
+			RequestCount:      total.requestCount,
+			TokenRequestCount: total.tokenRequestCount,
+			Series:            series,
 		})
 	}
 
@@ -683,6 +698,9 @@ func recordRedis(key bucketKey, sample Sample) {
 	}
 	if sample.InputTokens > 0 {
 		pipe.HIncrBy(ctx, redisKey, "in", sample.InputTokens)
+		if sample.InputTokens > 0 {
+			pipe.HIncrBy(ctx, redisKey, "tk_req", 1)
+		}
 	}
 	pipe.Expire(ctx, redisKey, time.Hour)
 	_, _ = pipe.Exec(ctx)

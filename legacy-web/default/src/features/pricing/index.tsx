@@ -74,7 +74,8 @@ const GROUP_PERFORMANCE_MODELS = {
   'DeepSeek-Flash': 'deepseek-v4.1-flash-1017',
 } as const
 
-// Cache hit rate shows a number only once the recent-requests window is full.
+// Cache hit rate shows a number only once 5000 token-reporting requests
+// have accumulated in the recent-requests window.
 const CACHE_HIT_MIN_REQUESTS = 5000
 
 // Vendor tags keyed by lowercased vendor name.
@@ -175,7 +176,7 @@ export function Pricing() {
       if (!best || performance.cache_hit_rate > best.rate) {
         cacheHitBestByGroup.set(performance.group, {
           rate: performance.cache_hit_rate,
-          requests: performance.request_count ?? 0,
+          requests: performance.token_request_count ?? 0,
         })
       }
     }

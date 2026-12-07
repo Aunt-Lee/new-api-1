@@ -445,7 +445,11 @@ func TestBuildQueryResultCapsSeries(t *testing.T) {
 	const buckets = 30
 	for i := range buckets {
 		key := bucketKey{model: "m", group: "a", bucketTs: int64(1000 + i*3600)}
-		merged[key] = counters{requestCount: int64(i + 1), successCount: int64(i)}
+		merged[key] = counters{
+			requestCount:      int64(i + 1),
+			tokenRequestCount: int64(i / 2),
+			successCount:      int64(i),
+		}
 	}
 
 	result := buildQueryResult("m", merged)
@@ -454,9 +458,23 @@ func TestBuildQueryResultCapsSeries(t *testing.T) {
 	assert.Equal(t, int64(1000+(buckets-maxSeriesPoints)*3600), result.Groups[0].Series[0].Ts, "series keeps the newest buckets")
 	require.Len(t, result.Series, maxSeriesPoints)
 	assert.Equal(t, int64(465), result.Groups[0].RequestCount)
+	assert.Equal(t, int64(210), result.Groups[0].TokenRequestCount)
 
 	// Aggregates ignore the series cap: all 30 buckets are summed
 	// (435 successes over 465 requests), not just the newest 24.
 	require.NotNil(t, result.Summary)
 	assert.InDelta(t, 435.0/465*100, result.Summary.SuccessRate, 0.01)
+}
+
+func TestTokenRequestCountSampling(t *testing.T) {
+	bucket := &atomicBucket{}
+	bucket.add(Sample{InputTokens: 100, CacheHitTokens: 50})
+	bucket.add(Sample{InputTokens: 200})
+	bucket.add(Sample{})
+	snapshot := bucket.snapshot()
+	assert.Equal(t, int64(3), snapshot.requestCount)
+	assert.Equal(t, int64(2), snapshot.tokenRequestCount)
+
+	assert.Equal(t, int64(7), tokenRequestsFromRow(7, 100))
+	assert.Equal(t, int64(0), tokenRequestsFromRow(7, 0))
 }

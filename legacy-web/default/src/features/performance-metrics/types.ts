@@ -33,6 +33,7 @@ export type PerformanceGroup = {
   avg_tps: number
   cache_hit_rate: number
   request_count: number
+  token_request_count: number
   series: PerformanceSeriesPoint[]
 }
 
