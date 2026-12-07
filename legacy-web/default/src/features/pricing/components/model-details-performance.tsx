@@ -43,8 +43,8 @@ import { UptimeSparkline } from './model-details-uptime-sparkline'
 
 // 缓存命中率展示总开关：暂时隐藏，改为 true 即可恢复。
 const SHOW_CACHE_HIT_RATE = false
-// 缓存命中率仅在分组窗口凑满 5000 条带 token 统计的请求后展示数字。
-const CACHE_HIT_MIN_REQUESTS = 5000
+// 缓存命中率仅在分组窗口凑满 3000 条带 token 统计的请求后展示数字。
+const CACHE_HIT_MIN_REQUESTS = 3000
 
 function StatCard(props: {
   icon: React.ComponentType<{ className?: string }>

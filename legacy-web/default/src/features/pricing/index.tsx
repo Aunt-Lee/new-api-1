@@ -52,6 +52,10 @@ import { cn } from '@/lib/utils'
 // the group tab, mirroring the limited-time badge used for Gpt Cheap.
 const LOW_CACHE_GROUPS = ['Gemini Ultra']
 
+// Groups backed by the official provider get a positive "Official" badge next
+// to the group tab, using the same shield treatment as the vendor trust tag.
+const OFFICIAL_GROUPS = ['Claude Max']
+
 import {
   ModelDetailsDrawer,
   PelicanTestSection,
@@ -81,9 +85,9 @@ const GROUP_PERFORMANCE_MODELS = {
 
 // 缓存命中率展示总开关：暂时隐藏，改为 true 即可恢复。
 const SHOW_CACHE_HIT_RATE = false
-// Cache hit rate shows a number only once 5000 token-reporting requests
+// Cache hit rate shows a number only once 3000 token-reporting requests
 // have accumulated in the recent-requests window.
-const CACHE_HIT_MIN_REQUESTS = 5000
+const CACHE_HIT_MIN_REQUESTS = 3000
 
 // Vendor tags keyed by lowercased vendor name.
 const VENDOR_TAGS: Record<string, string> = {
@@ -435,6 +439,16 @@ export function Pricing() {
                                             >
                                               <AlertTriangle className='size-2.5' />
                                               {t('Low Cache')}
+                                            </Badge>
+                                          )}
+                                          {OFFICIAL_GROUPS.includes(group) && (
+                                            <Badge
+                                              variant='outline'
+                                              className='ml-1.5 inline-flex h-4 items-center gap-1 border-emerald-500/40 bg-emerald-500/10 px-1.5 text-[10px] leading-none font-semibold text-emerald-600 dark:text-emerald-400'
+                                              title={t('Official')}
+                                            >
+                                              <ShieldCheck className='size-2.5' />
+                                              {t('Official')}
                                             </Badge>
                                           )}
                                         </span>
