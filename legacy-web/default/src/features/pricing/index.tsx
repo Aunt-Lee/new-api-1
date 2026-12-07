@@ -74,6 +74,8 @@ const GROUP_PERFORMANCE_MODELS = {
   'DeepSeek-Flash': 'deepseek-v4.1-flash-1017',
 } as const
 
+// 缓存命中率展示总开关：暂时隐藏，改为 true 即可恢复。
+const SHOW_CACHE_HIT_RATE = false
 // Cache hit rate shows a number only once 5000 token-reporting requests
 // have accumulated in the recent-requests window.
 const CACHE_HIT_MIN_REQUESTS = 5000
@@ -468,16 +470,18 @@ export function Pricing() {
                                     />
                                   )}
                                   <div className='flex flex-col items-end gap-0.5 leading-tight'>
-                                    <span className='text-muted-foreground whitespace-nowrap'>
-                                      {t('Cache hit rate')}{' '}
-                                      {showCacheHitRate ? (
-                                        <span className='font-mono font-medium tabular-nums'>
-                                          {formatUptimePct(cacheHitRate)}
-                                        </span>
-                                      ) : (
-                                        <span>{t('Insufficient data')}</span>
-                                      )}
-                                    </span>
+                                    {SHOW_CACHE_HIT_RATE && (
+                                      <span className='text-muted-foreground whitespace-nowrap'>
+                                        {t('Cache hit rate')}{' '}
+                                        {showCacheHitRate ? (
+                                          <span className='font-mono font-medium tabular-nums'>
+                                            {formatUptimePct(cacheHitRate)}
+                                          </span>
+                                        ) : (
+                                          <span>{t('Insufficient data')}</span>
+                                        )}
+                                      </span>
+                                    )}
                                     <span className='text-muted-foreground whitespace-nowrap'>
                                       {t('Success rate')}{' '}
                                       <span

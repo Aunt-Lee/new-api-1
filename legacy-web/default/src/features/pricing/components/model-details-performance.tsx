@@ -41,6 +41,8 @@ import type { PricingModel } from '../types'
 import { LatencyTrendChart, UptimeTrendChart } from './model-details-charts'
 import { UptimeSparkline } from './model-details-uptime-sparkline'
 
+// 缓存命中率展示总开关：暂时隐藏，改为 true 即可恢复。
+const SHOW_CACHE_HIT_RATE = false
 // 缓存命中率仅在分组窗口凑满 5000 条带 token 统计的请求后展示数字。
 const CACHE_HIT_MIN_REQUESTS = 5000
 
@@ -298,17 +300,21 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
               cellClassName: tableStyles.compactMutedNumericCell,
               cell: (perf) => formatLatency(perf.avg_latency_ms),
             },
-            {
-              id: 'cache-hit',
-              header: t('Cache hit rate'),
-              className: tableStyles.compactHeaderCellRight,
-              cellClassName: tableStyles.compactNumericCell,
-              cell: (perf) =>
-                Number.isFinite(perf.cache_hit_rate) &&
-                perf.token_request_count >= CACHE_HIT_MIN_REQUESTS
-                  ? formatUptimePct(perf.cache_hit_rate)
-                  : t('Insufficient data'),
-            },
+            ...(SHOW_CACHE_HIT_RATE
+              ? [
+                  {
+                    id: 'cache-hit',
+                    header: t('Cache hit rate'),
+                    className: tableStyles.compactHeaderCellRight,
+                    cellClassName: tableStyles.compactNumericCell,
+                    cell: (perf: PerformanceRow) =>
+                      Number.isFinite(perf.cache_hit_rate) &&
+                      perf.token_request_count >= CACHE_HIT_MIN_REQUESTS
+                        ? formatUptimePct(perf.cache_hit_rate)
+                        : t('Insufficient data'),
+                  },
+                ]
+              : []),
             {
               id: 'success',
               header: t('Success rate'),
