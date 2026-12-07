@@ -153,6 +153,7 @@ const EXPANDED_GPT_ORDER = [
 const MODEL_SERIES = [
   { value: 'claude', label: 'Claude', prefix: 'claude-' },
   { value: 'gpt', label: 'GPT', prefix: 'gpt-' },
+  { value: 'gemini', label: 'Gemini', prefix: 'gemini-' },
   { value: 'grok', label: 'Grok', prefix: 'grok-' },
   { value: 'deepseek', label: 'DeepSeek', prefix: 'deepseek-' },
 ] as const
@@ -171,6 +172,7 @@ function hasNumber(value: number | null | undefined): value is number {
 function getHomeModelIcon(modelName: string, configuredIcon?: string): string {
   if (configuredIcon) return configuredIcon
   if (modelName.startsWith('claude-')) return 'Claude.Color'
+  if (modelName.startsWith('gemini-')) return 'Gemini.Color'
   if (modelName.startsWith('grok-')) return 'Grok.Color'
   if (modelName.startsWith('deepseek-')) return 'DeepSeek.Color'
   return 'OpenAI.Color'

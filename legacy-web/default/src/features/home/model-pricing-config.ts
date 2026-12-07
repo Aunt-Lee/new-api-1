@@ -207,6 +207,18 @@ export const modelPricingConfig: ModelPricingConfig[] = [
     cacheHit: '>93%',
   },
   {
+    name: 'gemini-4-hydrogen',
+  },
+  {
+    name: 'gemini-4-neon',
+  },
+  {
+    name: 'gemini-4-argon',
+  },
+  {
+    name: 'gemini-4-carbon',
+  },
+  {
     name: 'grok-4.7',
   },
   {
@@ -220,11 +232,15 @@ export const modelPricingConfig: ModelPricingConfig[] = [
   },
   {
     name: 'deepseek-v4-pro-0813',
-    aliases: ['deepseek-v4-pro'],
+  },
+  {
+    name: 'deepseek-v4-pro',
   },
   {
     name: 'deepseek-v4.1-flash-1017',
-    aliases: ['deepseek-v4.1-flash'],
+  },
+  {
+    name: 'deepseek-v4.1-flash',
   },
 ]
 
