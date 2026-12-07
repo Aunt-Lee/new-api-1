@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQueries } from '@tanstack/react-query'
-import { ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -48,6 +48,10 @@ import { cn } from '@/lib/utils'
 
 // 缓存命中率低于该阈值时不在前台展示数字，只显示占位符。
 
+// Groups whose cache hit rate is known to be low get a warning badge next to
+// the group tab, mirroring the limited-time badge used for Gpt Cheap.
+const LOW_CACHE_GROUPS = ['Gemini Ultra']
+
 import {
   ModelDetailsDrawer,
   PelicanTestSection,
@@ -68,6 +72,7 @@ const GROUP_PERFORMANCE_MODELS = {
   'Gpt Cheap': 'gpt-6.2-sol',
   'Gpt Plus&Team': 'gpt-6.1-sol',
   Luna: 'gpt-5.6-luna',
+  'Gemini Ultra': 'gemini-4-hydrogen',
   'Grok Heavy': 'grok-4.5',
   'Grok Ultra': 'grok-4.7',
   'DeepSeek-Pro': 'deepseek-v4-pro-0813',
@@ -420,6 +425,16 @@ export function Pricing() {
                                               className='ml-1.5 h-4 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] leading-none font-semibold text-amber-600 dark:text-amber-400'
                                             >
                                               {t('Limited time')}
+                                            </Badge>
+                                          )}
+                                          {LOW_CACHE_GROUPS.includes(group) && (
+                                            <Badge
+                                              variant='outline'
+                                              className='ml-1.5 inline-flex h-4 items-center gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] leading-none font-semibold text-amber-600 dark:text-amber-400'
+                                              title={t('Low Cache')}
+                                            >
+                                              <AlertTriangle className='size-2.5' />
+                                              {t('Low Cache')}
                                             </Badge>
                                           )}
                                         </span>
