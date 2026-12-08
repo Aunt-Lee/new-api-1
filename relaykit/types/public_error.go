@@ -3,6 +3,7 @@ package types
 import (
 	"net/http"
 	"strings"
+	"unicode"
 
 	kitutil "github.com/QuantumNous/new-api/relaykit/relayconvert/kitutil"
 )
@@ -21,14 +22,37 @@ func ContainsHiddenPublicKeyword(text string) bool {
 }
 
 // containsHiddenPublicKeyword reports whether text carries a protected keyword
-// (case-insensitive).
+// (case-insensitive) or any Chinese character. Upstream errors containing
+// Chinese text are withheld from end users entirely: the deny-list below can
+// not enumerate every provider-internal phrase, while CJK messages almost
+// always originate from upstream diagnostics that must not be surfaced.
 func containsHiddenPublicKeyword(text string) bool {
 	if text == "" {
 		return false
 	}
+	if containsCJK(text) {
+		return true
+	}
 	lower := strings.ToLower(text)
 	for _, keyword := range hiddenPublicErrorKeywords {
 		if strings.Contains(lower, keyword) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsCJK reports whether text contains any Han (Chinese) character or
+// CJK punctuation. Characters are Unicode code points once decoded, so each
+// rune is checked against the corresponding character ranges:
+//   - Han script (Chinese characters, shared with Japanese kanji)
+//   - U+3000-U+303F: CJK symbols and punctuation (。、「」《》…)
+//   - U+FF00-U+FFEF: full-width forms (，！？；：（）％)
+func containsCJK(text string) bool {
+	for _, ch := range text {
+		if unicode.Is(unicode.Han, ch) ||
+			(ch >= 0x3000 && ch <= 0x303F) ||
+			(ch >= 0xFF00 && ch <= 0xFFEF) {
 			return true
 		}
 	}
@@ -234,4 +258,3 @@ func (e *NewAPIError) ToPublicClaudeError(upstreamURLs ...string) ClaudeError {
 	}
 	return result
 }
-

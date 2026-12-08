@@ -95,11 +95,24 @@ func TestPublicErrorHidesProtectedKeywords(t *testing.T) {
 }
 
 func TestPublicErrorRemovesNonIdentifierFields(t *testing.T) {
-	err := WithOpenAIError(OpenAIError{Message: "private", Type: "上游", Code: map[string]any{"detail": "private"}, Param: "密钥"}, http.StatusInternalServerError)
+	err := WithOpenAIError(OpenAIError{Message: "private", Type: "internal detail", Code: map[string]any{"detail": "private"}, Param: "internal token"}, http.StatusInternalServerError)
 	public := err.ToPublicOpenAIError()
 	assert.Equal(t, "private", public.Message)
 	assert.Equal(t, "upstream_error", public.Code)
 	assert.Empty(t, public.Param)
+}
+
+// Chinese anywhere in the error (message, type, code or param) hides the
+// entire error behind the generic message: upstream CJK diagnostics must not
+// be surfaced, and a keyword deny-list can not enumerate them.
+func TestPublicErrorHidesChineseErrors(t *testing.T) {
+	err := WithOpenAIError(OpenAIError{Message: "private", Type: "上游", Code: map[string]any{"detail": "private"}, Param: "密钥"}, http.StatusInternalServerError)
+	public := err.ToPublicOpenAIError()
+	assert.Equal(t, "Upstream request failed", public.Message)
+	assert.Equal(t, "upstream_error", public.Code)
+	assert.Empty(t, public.Param)
+	assert.Nil(t, public.Metadata)
+	assert.Equal(t, "Upstream request failed", err.ToPublicClaudeError().Message)
 }
 
 func TestPublicErrorKeepsURLMasking(t *testing.T) {
@@ -129,6 +142,25 @@ func TestContainsHiddenPublicKeyword(t *testing.T) {
 		assert.True(t, ContainsHiddenPublicKeyword(text), text)
 	}
 	for _, text := range []string{"", "bill", "postgres", "all fine"} {
+		assert.False(t, ContainsHiddenPublicKeyword(text), text)
+	}
+}
+
+// Chinese characters (and CJK punctuation) hide the whole error: upstream CJK
+// diagnostics must never be surfaced, and they can not be enumerated in a
+// keyword deny-list.
+func TestContainsHiddenPublicKeywordChinese(t *testing.T) {
+	for _, text := range []string{
+		"余额不足",               // Chinese characters
+		"内部错误",               // Chinese characters
+		"upstream says 额度不足", // mixed English + Chinese
+		"，。！？",               // CJK / full-width punctuation only
+		"订单不存在（id: 123）",     // full-width parentheses
+	} {
+		assert.True(t, ContainsHiddenPublicKeyword(text), text)
+	}
+	// Non-CJK text must not be affected.
+	for _, text := range []string{"payment required", "café résumé", "emoji 😊 ok", "503 from upstream"} {
 		assert.False(t, ContainsHiddenPublicKeyword(text), text)
 	}
 }
