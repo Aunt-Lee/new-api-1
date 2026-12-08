@@ -247,14 +247,11 @@ function getPriceRangeUSD(
   model: PricingModel,
   groupRatios: Record<string, number>,
   usableGroups: Record<string, string>,
-  getValue: (base: number, pricingModel: PricingModel) => number
+  priceForGroup: (ratio: number, pricingModel: PricingModel) => number
 ): { min: number; max: number } | null {
   if (model.quota_type !== QUOTA_TYPE_VALUES.TOKEN) return null
   const ranges = getModelUsableGroupRatios(model, groupRatios, usableGroups)
-    .map((ratio) => {
-      const base = model.model_ratio * 2 * ratio
-      return getValue(base, model)
-    })
+    .map((ratio) => priceForGroup(ratio, model))
     .filter((value) => Number.isFinite(value) && value > 0)
 
   if (ranges.length === 0) return null
@@ -265,12 +262,22 @@ function getPriceRangeUSD(
   }
 }
 
+/**
+ * Tiered-expression models bill from the expression coefficients times the
+ * group ratio, so the displayed minimum must come from the base-tier expr
+ * prices (which also feed the official-price comparison). Falling back to
+ * model_ratio would show a wrong price and a wrong discount whenever the
+ * ratio drifts from the expression.
+ */
 function getInputPriceRangeUSD(
   model: PricingModel,
   groupRatios: Record<string, number>,
   usableGroups: Record<string, string>
 ): { min: number; max: number } | null {
-  return getPriceRangeUSD(model, groupRatios, usableGroups, (base) => base)
+  const exprBase = getOfficialPricesFromExpr(model)
+  return getPriceRangeUSD(model, groupRatios, usableGroups, (ratio, m) =>
+    exprBase ? exprBase.input * ratio : m.model_ratio * 2 * ratio
+  )
 }
 
 function getOutputPriceRangeUSD(
@@ -278,11 +285,11 @@ function getOutputPriceRangeUSD(
   groupRatios: Record<string, number>,
   usableGroups: Record<string, string>
 ): { min: number; max: number } | null {
-  return getPriceRangeUSD(
-    model,
-    groupRatios,
-    usableGroups,
-    (base, pricingModel) => base * pricingModel.completion_ratio
+  const exprBase = getOfficialPricesFromExpr(model)
+  return getPriceRangeUSD(model, groupRatios, usableGroups, (ratio, m) =>
+    exprBase
+      ? exprBase.output * ratio
+      : m.model_ratio * 2 * m.completion_ratio * ratio
   )
 }
 
