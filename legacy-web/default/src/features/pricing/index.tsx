@@ -69,7 +69,7 @@ import type { UptimeDayPoint } from './lib/mock-stats'
 import { getModelUsableGroupRatios } from './lib/model-helpers'
 
 const GROUP_PERFORMANCE_MODELS = {
-  'Claude Cursor': 'claude-sonnet-5-5',
+  'Claude Mix': 'claude-sonnet-5-5',
   'Claude Kiro': 'claude-sonnet-5',
   'Claude Max': 'claude-sonnet-5',
   'Gpt Pro': 'gpt-6.1-sol',
@@ -533,23 +533,21 @@ export function Pricing() {
                           </div>
                         )}
                       </div>
-                      {activeGroupDescriptions.length > 0 && (
-                        <div className='bg-muted/20 flex flex-col gap-1.5 rounded-lg border px-3 py-2.5'>
-                          {activeGroupDescriptions.map((entry) => (
-                            <div
-                              key={entry.group}
-                              className='flex flex-col gap-0.5 text-xs sm:flex-row sm:items-baseline sm:gap-2'
-                            >
-                              <span className='shrink-0 font-medium'>
-                                {entry.group}
-                              </span>
-                              <span className='text-muted-foreground min-w-0 break-words'>
-                                {entry.description}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <div className='bg-muted/20 flex min-h-9 flex-col gap-1.5 rounded-lg border px-3 py-2.5'>
+                        {activeGroupDescriptions.map((entry) => (
+                          <div
+                            key={entry.group}
+                            className='flex flex-col gap-0.5 text-xs sm:flex-row sm:items-baseline sm:gap-2'
+                          >
+                            <span className='shrink-0 font-medium'>
+                              {entry.group}
+                            </span>
+                            <span className='text-muted-foreground min-w-0 break-words'>
+                              {entry.description}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </>
                 )}
