@@ -397,14 +397,14 @@ export function Pricing() {
                         {t('Group')}
                       </div>
                       <div className='flex min-w-0 items-center gap-3'>
-                        <div className='min-w-0 flex-1 overflow-x-auto overflow-y-hidden pb-1'>
+                        <div className='min-w-0 flex-1 overflow-x-auto py-1'>
                           <Tabs
                             value={String(activeRatio)}
                             onValueChange={(value) =>
                               setSelectedRatio(Number(value))
                             }
                           >
-                            <TabsList className='h-10 w-max justify-start'>
+                            <TabsList className='h-auto min-h-10 w-max justify-start'>
                               {ratioOptions.map((option) => (
                                 <TabsTrigger
                                   key={option.ratio}
