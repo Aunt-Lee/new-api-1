@@ -26,7 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 import { getPelicanTests, type PelicanTestResult } from '../api'
 
-const PROBE_GROUPS = ['Gpt Cheap', 'Gpt Plus&Team']
+const PROBE_GROUPS = ['Gpt Cheap', 'Gpt Plus&Team', 'Gpt Pro']
 const PROBE_HISTORY_SIZE = 4
 
 // Groups whose promotional pricing is time-limited get a static badge in the

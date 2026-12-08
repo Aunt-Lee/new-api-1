@@ -54,7 +54,7 @@ const LOW_CACHE_GROUPS = ['Gemini Ultra']
 
 // Groups backed by the official provider get a positive "Official" badge next
 // to the group tab, using the same shield treatment as the vendor trust tag.
-const OFFICIAL_GROUPS = ['Claude Max']
+const OFFICIAL_GROUPS = ['Claude Max', 'Gpt Pro']
 
 import {
   ModelDetailsDrawer,
