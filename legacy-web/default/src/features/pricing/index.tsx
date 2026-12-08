@@ -83,11 +83,10 @@ const GROUP_PERFORMANCE_MODELS = {
   'DeepSeek-Flash': 'deepseek-v4.1-flash-1017',
 } as const
 
-// 缓存命中率展示总开关：暂时隐藏，改为 true 即可恢复。
-const SHOW_CACHE_HIT_RATE = false
-// Cache hit rate shows a number only once 3000 token-reporting requests
-// have accumulated in the recent-requests window.
-const CACHE_HIT_MIN_REQUESTS = 3000
+// 缓存命中率展示总开关。
+const SHOW_CACHE_HIT_RATE = true
+// 命中率按最近 2000 条请求计算；请求数不足 2000 条时显示"数据不足"。
+const CACHE_HIT_MIN_REQUESTS = 2000
 
 // Vendor tags keyed by lowercased vendor name.
 const VENDOR_TAGS: Record<string, string> = {
@@ -172,8 +171,8 @@ export function Pricing() {
 
   // Cache hit rate: take the best value across every model enabled in the
   // group instead of relying on the single fixed source model. The request
-  // count is stored alongside the rate because the recent-requests window
-  // is per model query, so the count backs the exact rate being shown.
+  // count is stored alongside the rate so the count backs the exact rate
+  // being shown.
   const cacheHitBestByGroup = new Map<
     string,
     { rate: number; requests: number }
@@ -187,7 +186,7 @@ export function Pricing() {
       if (!best || performance.cache_hit_rate > best.rate) {
         cacheHitBestByGroup.set(performance.group, {
           rate: performance.cache_hit_rate,
-          requests: performance.token_request_count ?? 0,
+          requests: performance.request_count ?? 0,
         })
       }
     }
