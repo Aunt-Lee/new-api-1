@@ -416,7 +416,7 @@ func TestTruncateToLastRequests(t *testing.T) {
 		} {
 			for i, count := range counts {
 				key := bucketKey{model: "m", group: group, bucketTs: int64(8200 - i*3600)}
-				merged[key] = counters{requestCount: count, cacheHitTokens: count, inputTokens: count * 2}
+				merged[key] = counters{requestCount: count, inputTokens: count * 2}
 			}
 		}
 		return merged
@@ -436,6 +436,43 @@ func TestTruncateToLastRequests(t *testing.T) {
 	merged = build()
 	truncateToLastRequests(merged, 0)
 	assert.Len(t, merged, 6)
+}
+
+// The cache-hit window counts only requests that reported token usage. A big
+// bucket without token statistics must not push real token buckets out. This
+// window is independent from truncateToLastRequests (success rate).
+func TestTruncateToLastTokenRequests(t *testing.T) {
+	merged := map[bucketKey]counters{
+		// newest: 800 token-reporting requests
+		{model: "m", group: "g", bucketTs: 9000}: {requestCount: 800, tokenRequestCount: 800, inputTokens: 1600},
+		// middle: huge historical bucket with NO token statistics
+		{model: "m", group: "g", bucketTs: 8000}: {requestCount: 10000, tokenRequestCount: 0, inputTokens: 0},
+		// oldest: 300 token-reporting requests
+		{model: "m", group: "g", bucketTs: 7000}: {requestCount: 300, tokenRequestCount: 300, inputTokens: 600},
+	}
+
+	// Cap of 1000 token-reporting requests (800 + 300). The untokened middle
+	// bucket contributes nothing to the budget, so all three buckets survive.
+	truncateToLastTokenRequests(merged, 1000)
+	assert.Contains(t, merged, bucketKey{model: "m", group: "g", bucketTs: 9000})
+	assert.Contains(t, merged, bucketKey{model: "m", group: "g", bucketTs: 8000})
+	assert.Contains(t, merged, bucketKey{model: "m", group: "g", bucketTs: 7000}, "old token bucket kept: untokened bucket does not consume budget")
+}
+
+// The two truncation windows must not interfere: request-count truncation
+// (success rate) must stay driven by requestCount, not tokenRequestCount.
+func TestTruncateToLastRequestsIgnoresTokenCount(t *testing.T) {
+	merged := map[bucketKey]counters{
+		{model: "m", group: "g", bucketTs: 9000}: {requestCount: 100, tokenRequestCount: 100},
+		{model: "m", group: "g", bucketTs: 8000}: {requestCount: 100, tokenRequestCount: 0},
+		{model: "m", group: "g", bucketTs: 7000}: {requestCount: 100, tokenRequestCount: 100},
+	}
+	truncateToLastRequests(merged, 150)
+	// requestCount budget: 100 (newest) + 100 (middle) = 200 >= 150, so the
+	// oldest bucket is dropped. If tokenRequestCount were used instead the
+	// untokened middle bucket would not consume budget and all three survive.
+	assert.Len(t, merged, 2)
+	assert.NotContains(t, merged, bucketKey{model: "m", group: "g", bucketTs: 7000})
 }
 
 // Chart series are capped at the newest 24 hourly buckets while summary

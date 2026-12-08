@@ -43,8 +43,8 @@ import { UptimeSparkline } from './model-details-uptime-sparkline'
 
 // 缓存命中率展示总开关。
 const SHOW_CACHE_HIT_RATE = true
-// 命中率按最近 2000 条请求计算；请求数不足 2000 条时显示"数据不足"。
-const CACHE_HIT_MIN_REQUESTS = 2000
+// 命中率按最近 1000 条带 token 统计的请求计算；不足 1000 条时显示"数据不足"。
+const CACHE_HIT_MIN_REQUESTS = 1000
 
 function StatCard(props: {
   icon: React.ComponentType<{ className?: string }>
@@ -309,7 +309,7 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
                     cellClassName: tableStyles.compactNumericCell,
                     cell: (perf: PerformanceRow) =>
                       Number.isFinite(perf.cache_hit_rate) &&
-                      perf.request_count >= CACHE_HIT_MIN_REQUESTS
+                      perf.token_request_count >= CACHE_HIT_MIN_REQUESTS
                         ? formatUptimePct(perf.cache_hit_rate)
                         : t('Insufficient data'),
                   },

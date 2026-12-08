@@ -215,7 +215,15 @@ func Query(params QueryParams) (QueryResult, error) {
 		return true
 	})
 
+	var cacheMerged map[bucketKey]counters
 	if params.LastRequests > 0 {
+		// Clone before the request-count truncation so the cache-hit window is
+		// computed from the full bucket set with its own token-reporting budget.
+		// This keeps success rate and cache hit rate fully independent.
+		cacheMerged = make(map[bucketKey]counters, len(merged))
+		for key, value := range merged {
+			cacheMerged[key] = value
+		}
 		truncateToLastRequests(merged, int64(params.LastRequests))
 		// Report the effective window start as the oldest surviving bucket so
 		// consumers see the real span instead of the unbounded load window.
@@ -227,8 +235,33 @@ func Query(params QueryParams) (QueryResult, error) {
 	}
 
 	result := buildQueryResult(params.Model, merged)
+	if cacheMerged != nil {
+		truncateToLastTokenRequests(cacheMerged, cacheHitTokenWindow)
+		applyCacheHitRates(&result, cacheMerged)
+	}
 	result.WindowStart, result.WindowEnd = startTs, endTs
 	return result, nil
+}
+
+// applyCacheHitRates overwrites only the cache-hit fields with aggregates from
+// the token-reporting window. Success rate, latency and series stay untouched.
+func applyCacheHitRates(result *QueryResult, cacheMerged map[bucketKey]counters) {
+	totals := map[string]counters{}
+	for key, value := range cacheMerged {
+		total := totals[key.group]
+		total.cacheHitTokens += value.cacheHitTokens
+		total.inputTokens += value.inputTokens
+		total.tokenRequestCount += value.tokenRequestCount
+		totals[key.group] = total
+	}
+	for i := range result.Groups {
+		total, ok := totals[result.Groups[i].Group]
+		if !ok {
+			continue
+		}
+		result.Groups[i].CacheHitRate = cacheHitRate(total)
+		result.Groups[i].TokenRequestCount = total.tokenRequestCount
+	}
 }
 
 // maxSeriesPoints caps the chart series returned to clients at the most
@@ -240,6 +273,27 @@ const maxSeriesPoints = 24
 // combined request count reaches lastRequests and drops older buckets, so the
 // aggregate reflects recent traffic volume instead of a fixed time span.
 func truncateToLastRequests(merged map[bucketKey]counters, lastRequests int64) {
+	truncateByCount(merged, lastRequests, func(c counters) int64 {
+		return c.requestCount
+	})
+}
+
+// cacheHitTokenWindow is the number of token-reporting requests used for the
+// cache hit rate. It is deliberately independent from the success-rate window.
+const cacheHitTokenWindow int64 = 1000
+
+// truncateToLastTokenRequests keeps, per group, the newest hourly buckets
+// whose combined token-reporting request count reaches lastRequests. It is
+// used only for cache hit rate, so changing it never affects success rate.
+func truncateToLastTokenRequests(merged map[bucketKey]counters, lastRequests int64) {
+	truncateByCount(merged, lastRequests, func(c counters) int64 {
+		return c.tokenRequestCount
+	})
+}
+
+// truncateByCount drops older buckets once the newest buckets' summed count
+// reaches lastRequests. countOf decides which counter consumes the budget.
+func truncateByCount(merged map[bucketKey]counters, lastRequests int64, countOf func(counters) int64) {
 	if lastRequests <= 0 {
 		return
 	}
@@ -257,7 +311,7 @@ func truncateToLastRequests(merged map[bucketKey]counters, lastRequests int64) {
 				delete(merged, key)
 				continue
 			}
-			accumulated += merged[key].requestCount
+			accumulated += countOf(merged[key])
 		}
 	}
 }

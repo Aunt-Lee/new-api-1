@@ -85,8 +85,8 @@ const GROUP_PERFORMANCE_MODELS = {
 
 // 缓存命中率展示总开关。
 const SHOW_CACHE_HIT_RATE = true
-// 命中率按最近 2000 条请求计算；请求数不足 2000 条时显示"数据不足"。
-const CACHE_HIT_MIN_REQUESTS = 2000
+// 命中率按最近 1000 条带 token 统计的请求计算；不足 1000 条时显示"数据不足"。
+const CACHE_HIT_MIN_REQUESTS = 1000
 
 // Vendor tags keyed by lowercased vendor name.
 const VENDOR_TAGS: Record<string, string> = {
@@ -186,7 +186,7 @@ export function Pricing() {
       if (!best || performance.cache_hit_rate > best.rate) {
         cacheHitBestByGroup.set(performance.group, {
           rate: performance.cache_hit_rate,
-          requests: performance.request_count ?? 0,
+          requests: performance.token_request_count ?? 0,
         })
       }
     }
