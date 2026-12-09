@@ -353,7 +353,7 @@ export function Pricing() {
                 <CardTitle>{t('Provider')}</CardTitle>
               </CardHeader>
               <CardContent className='flex flex-col gap-3'>
-                <div className='overflow-x-auto overflow-y-hidden pb-1'>
+                <div className='overflow-x-auto pb-1'>
                   <Tabs
                     value={activeVendor}
                     onValueChange={(value) => {
@@ -361,7 +361,7 @@ export function Pricing() {
                       setSelectedRatio(null)
                     }}
                   >
-                    <TabsList className='h-10 w-max justify-start'>
+                    <TabsList className='h-auto min-h-10 w-max justify-start'>
                       {visibleVendors.map((vendor) => {
                         const vendorTag = VENDOR_TAGS[vendor.name.toLowerCase()]
                         return (
