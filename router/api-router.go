@@ -28,6 +28,8 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/status", controller.GetStatus)
 		apiRouter.GET("/pelican-test", controller.GetPelicanTests)
 		apiRouter.GET("/degradation-video/meta", controller.GetDegradationVideoMeta)
+		// Browser-generated first-frame cover for each video (immutable, small).
+		apiRouter.GET("/degradation-video/poster", controller.GetDegradationVideoPoster)
 		// The video itself is registered directly on the engine (outside the
 		// gzip middleware above): gzip would compress a 206 Partial Content
 		// response and break byte-range seeking in the native player.

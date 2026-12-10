@@ -24,8 +24,10 @@ import (
 // ---------------------------------------------------------------------------
 
 type videoMetaItem struct {
-	ID      int64  `json:"id"`
-	Version string `json:"version"`
+	ID            int64  `json:"id"`
+	Version       string `json:"version"`
+	HasPoster     bool   `json:"has_poster"`
+	PosterVersion string `json:"poster_version"`
 }
 
 type videoMetaResponse struct {
@@ -67,12 +69,57 @@ func uploadVideoPart(t *testing.T, field, filename, contentType string, data []b
 	return rec
 }
 
+// uploadVideoWithPoster sends both a video part and an optional cover part in
+// one multipart body, mirroring what the browser upload card does.
+func uploadVideoWithPoster(t *testing.T, videoData []byte, posterData []byte, posterMIME string) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+
+	videoHeader := make(textproto.MIMEHeader)
+	videoHeader.Set("Content-Disposition", `form-data; name="file"; filename="demo.mp4"`)
+	videoHeader.Set("Content-Type", "video/mp4")
+	part, err := mw.CreatePart(videoHeader)
+	require.NoError(t, err)
+	_, err = part.Write(videoData)
+	require.NoError(t, err)
+
+	if posterData != nil {
+		posterHeader := make(textproto.MIMEHeader)
+		posterHeader.Set("Content-Disposition", `form-data; name="poster"; filename="cover.jpg"`)
+		posterHeader.Set("Content-Type", posterMIME)
+		ppart, err := mw.CreatePart(posterHeader)
+		require.NoError(t, err)
+		_, err = ppart.Write(posterData)
+		require.NoError(t, err)
+	}
+	require.NoError(t, mw.Close())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/pelican-test/admin/video", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(rec)
+	ctx.Request = req
+	UploadDegradationVideo(ctx)
+	return rec
+}
+
 func getVideoMeta(t *testing.T) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(rec)
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/degradation-video/meta", nil)
 	GetDegradationVideoMeta(ctx)
+	return rec
+}
+
+func getPoster(t *testing.T, id string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/degradation-video/poster?id="+id, nil)
+	rec := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(rec)
+	ctx.Request = req
+	GetDegradationVideoPoster(ctx)
 	return rec
 }
 
@@ -449,4 +496,110 @@ func TestDegradationVideoCacheHeaders(t *testing.T) {
 	assert.Equal(t, "public, max-age=31536000, immutable", videoRec.Header().Get("Cache-Control"))
 	assert.NotEmpty(t, videoRec.Header().Get("Last-Modified"))
 	assert.Equal(t, "bytes", videoRec.Header().Get("Accept-Ranges"))
+}
+
+// ---------------------------------------------------------------------------
+// 12. Poster: uploaded cover is tracked in meta and served; video alone still
+//     works (has_poster=false). A bad poster never fails the video upload.
+// ---------------------------------------------------------------------------
+
+func TestDegradationVideoPosterUploadAndServe(t *testing.T) {
+	t.Setenv(degradationVideoDirEnv, t.TempDir())
+
+	videoBytes := []byte("fake-video-bytes")
+	posterBytes := []byte("\xff\xd8\xff\xe0JFIF-fake-jpeg-cover")
+	rec := uploadVideoWithPoster(t, videoBytes, posterBytes, "image/jpeg")
+	require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+
+	// Meta must expose the poster flag + a non-empty cache-busting version.
+	meta := mustVideoMeta(t, getVideoMeta(t))
+	require.Len(t, meta.Data.Videos, 1)
+	assert.True(t, meta.Data.Videos[0].HasPoster, "meta must report a cover")
+	assert.NotEmpty(t, meta.Data.Videos[0].PosterVersion)
+
+	// Poster GET returns the exact bytes with an image content type and
+	// immutable cache header.
+	posterRec := getPoster(t, "1")
+	require.Equal(t, http.StatusOK, posterRec.Code, "body=%s", posterRec.Body.String())
+	assert.Equal(t, posterBytes, posterRec.Body.Bytes())
+	assert.True(t, strings.HasPrefix(posterRec.Header().Get("Content-Type"), "image/jpeg"))
+	assert.Equal(t, "public, max-age=31536000, immutable", posterRec.Header().Get("Cache-Control"))
+
+	// Video GET is unaffected and still serves its own bytes.
+	assert.Equal(t, videoBytes, getVideo(t, "1", nil).Body.Bytes())
+
+	// No cover -> has_poster=false and poster GET is 404.
+	t.Setenv(degradationVideoDirEnv, t.TempDir())
+	rec = uploadVideoWithPoster(t, []byte("v2"), nil, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	meta = mustVideoMeta(t, getVideoMeta(t))
+	require.Len(t, meta.Data.Videos, 1)
+	assert.False(t, meta.Data.Videos[0].HasPoster)
+	assert.Empty(t, meta.Data.Videos[0].PosterVersion)
+	assert.Equal(t, http.StatusNotFound, getPoster(t, "1").Code)
+}
+
+func TestDegradationVideoBadPosterIgnored(t *testing.T) {
+	t.Setenv(degradationVideoDirEnv, t.TempDir())
+
+	// A poster with a non-image MIME type must be ignored, not fail the upload.
+	rec := uploadVideoWithPoster(t, []byte("video-bytes"), []byte("<svg>bad</svg>"), "image/svg+xml")
+	require.Equal(t, http.StatusOK, rec.Code, "bad cover must not fail video upload")
+	var action videoActionResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &action))
+	assert.True(t, action.Success)
+
+	meta := mustVideoMeta(t, getVideoMeta(t))
+	require.Len(t, meta.Data.Videos, 1)
+	assert.False(t, meta.Data.Videos[0].HasPoster)
+	assert.Equal(t, http.StatusNotFound, getPoster(t, "1").Code)
+}
+
+// ---------------------------------------------------------------------------
+// 13. Poster lifecycle: eviction, delete-one and delete-all remove covers too.
+// ---------------------------------------------------------------------------
+
+func TestDegradationVideoPosterLifecycle(t *testing.T) {
+	t.Setenv(degradationVideoDirEnv, t.TempDir())
+	dir := degradationVideoDir()
+
+	// Three videos each with a cover.
+	for i := 1; i <= 3; i++ {
+		rec := uploadVideoWithPoster(t, []byte(fmt.Sprintf("v%d", i)), []byte(fmt.Sprintf("poster%d", i)), "image/png")
+		require.Equal(t, http.StatusOK, rec.Code)
+	}
+	meta := mustVideoMeta(t, getVideoMeta(t))
+	require.Len(t, meta.Data.Videos, 3)
+	for _, v := range meta.Data.Videos {
+		assert.True(t, v.HasPoster, "every uploaded video should have a cover")
+	}
+
+	// Delete id 2 -> its cover file is gone, others remain.
+	require.Equal(t, http.StatusOK, deleteVideo(t, `{"id":2}`).Code)
+	_, err := os.Stat(filepath.Join(dir, "claude-max-000002.png"))
+	assert.True(t, os.IsNotExist(err), "deleted video's cover must be removed")
+	assert.Equal(t, http.StatusNotFound, getPoster(t, "2").Code)
+	assert.Equal(t, http.StatusOK, getPoster(t, "1").Code)
+
+	// Delete all -> every cover is gone.
+	require.Equal(t, http.StatusOK, deleteVideo(t, `{"all":true}`).Code)
+	for _, id := range []string{"1", "2", "3"} {
+		assert.Equal(t, http.StatusNotFound, getPoster(t, id).Code)
+	}
+
+	// Rolling eviction: fill 4 + 1, the oldest cover must be evicted.
+	for i := 1; i <= 5; i++ {
+		rec := uploadVideoWithPoster(t, []byte(fmt.Sprintf("r%d", i)), []byte(fmt.Sprintf("rp%d", i)), "image/jpeg")
+		require.Equal(t, http.StatusOK, rec.Code)
+	}
+	meta = mustVideoMeta(t, getVideoMeta(t))
+	require.Len(t, meta.Data.Videos, 4)
+	gotIDs := make([]int64, 0, 4)
+	for _, v := range meta.Data.Videos {
+		gotIDs = append(gotIDs, v.ID)
+		assert.True(t, v.HasPoster)
+	}
+	assert.Equal(t, []int64{2, 3, 4, 5}, gotIDs)
+	assert.Equal(t, http.StatusNotFound, getPoster(t, "1").Code, "evicted cover must be removed")
+	assert.Equal(t, http.StatusOK, getPoster(t, "5").Code)
 }

@@ -95,13 +95,16 @@ export async function discardDegradationTest(id: number): Promise<DegradationAct
 }
 
 // Append one Claude Max demo video to the rotating gallery (max 4; the server
-// evicts the oldest). FormData lets axios set the multipart boundary; the
-// server derives the safe filename from the MIME type.
+// evicts the oldest). `poster` is an optional browser-generated first-frame
+// JPEG; the server stores it alongside the video and the public card uses it
+// as the video poster so no video bytes are downloaded on page load.
 export async function uploadClaudeMaxVideo(
-  file: File
+  file: File,
+  poster?: Blob | null
 ): Promise<ClaudeMaxVideoActionResponse> {
   const formData = new FormData()
   formData.append('file', file)
+  if (poster) formData.append('poster', poster, 'poster.jpg')
   const res = await api.post<ClaudeMaxVideoActionResponse>(
     '/api/pelican-test/admin/video',
     formData,

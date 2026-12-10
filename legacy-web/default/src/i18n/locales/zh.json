@@ -8093,6 +8093,7 @@
     "Could not upload video": "上传视频失败",
     "Could not delete video": "删除视频失败",
     "Uploading...": "上传中...",
+    "Preparing cover...": "正在生成封面...",
     "Current video": "当前视频",
     "Video preview": "视频预览"
   }

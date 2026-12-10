@@ -62,9 +62,13 @@ export const DEGRADATION_VIDEO_META_KEY = ['degradation-video-meta']
 
 // One entry in the rotating Claude Max video gallery. `id` is monotonic
 // (larger = uploaded later); the public card renders them oldest-first.
+// When `has_poster` is true the card uses the cover image with preload='none'
+// so no video bytes are downloaded until the user clicks play.
 export interface DegradationVideoItem {
   id: number
   version: string
+  has_poster: boolean
+  poster_version: string
 }
 
 export interface DegradationVideoMeta {

@@ -149,8 +149,10 @@ function ProbeCard({
 // Claude Max is independent from the probe groups in content (admin-uploaded
 // videos instead of SVG history), but uses the same 4-cell grid. The most
 // recent four videos fill the cells left-to-right (oldest first); remaining
-// cells stay as empty placeholders. Native controls keep the first frame
-// visible on preload="metadata" and only play on click.
+// cells stay as empty placeholders. When a video has a browser-generated
+// cover, the card shows it with preload="none" so NO video bytes are fetched
+// on page load — playback starts only on click. Older videos without a cover
+// fall back to preload="metadata".
 function ClaudeMaxVideoCard() {
   const { t } = useTranslation()
   const metaQuery = useQuery({
@@ -174,6 +176,9 @@ function ClaudeMaxVideoCard() {
           const src = video
             ? `/api/degradation-video?id=${video.id}&v=${encodeURIComponent(video.version)}`
             : ''
+          const poster = video?.has_poster
+            ? `/api/degradation-video/poster?id=${video.id}&v=${encodeURIComponent(video.poster_version)}`
+            : undefined
           return (
             <div
               key={index}
@@ -185,8 +190,9 @@ function ClaudeMaxVideoCard() {
                 {video ? (
                   <video
                     controls
-                    preload='metadata'
+                    preload={poster ? 'none' : 'metadata'}
                     playsInline
+                    poster={poster}
                     src={src}
                     aria-label={t('Claude Max demo video')}
                     className='h-full w-full object-contain'

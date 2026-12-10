@@ -28,6 +28,7 @@ import {
   getDegradationVideoMeta,
 } from '@/features/pricing/api'
 
+import { extractVideoPoster } from '../poster'
 import { deleteClaudeMaxVideo, uploadClaudeMaxVideo } from '../api'
 
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024
@@ -38,6 +39,8 @@ export function VideoUploadCard() {
   const queryClient = useQueryClient()
   const inputRef = useRef<HTMLInputElement>(null)
   const [selected, setSelected] = useState<File | null>(null)
+  const [poster, setPoster] = useState<Blob | null>(null)
+  const [makingPoster, setMakingPoster] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -54,10 +57,12 @@ export function VideoUploadCard() {
   }
 
   const uploadMutation = useMutation({
-    mutationFn: (file: File) => uploadClaudeMaxVideo(file),
+    mutationFn: ({ file, poster }: { file: File; poster: Blob | null }) =>
+      uploadClaudeMaxVideo(file, poster),
     onSuccess: (res) => {
       if (res.success) {
         setSelected(null)
+        setPoster(null)
         if (inputRef.current) inputRef.current.value = ''
         setError(null)
         setMessage(t('Video uploaded successfully'))
@@ -95,6 +100,7 @@ export function VideoUploadCard() {
     const file = event.target.files?.[0] ?? null
     setMessage(null)
     setError(null)
+    setPoster(null)
     if (!file) {
       setSelected(null)
       return
@@ -111,16 +117,23 @@ export function VideoUploadCard() {
       return
     }
     setSelected(file)
+    // Generate the cover in the background. Failure is non-fatal: the video
+    // still uploads, just without a poster.
+    setMakingPoster(true)
+    void extractVideoPoster(file).then((blob) => {
+      setPoster(blob)
+      setMakingPoster(false)
+    })
   }
 
   const onUpload = () => {
-    if (!selected) return
+    if (!selected || makingPoster) return
     setMessage(null)
     setError(null)
-    uploadMutation.mutate(selected)
+    uploadMutation.mutate({ file: selected, poster })
   }
 
-  const busy = uploadMutation.isPending || deleteMutation.isPending
+  const busy = uploadMutation.isPending || deleteMutation.isPending || makingPoster
 
   return (
     <section className='bg-card overflow-hidden rounded-lg border shadow-xs'>
@@ -151,7 +164,11 @@ export function VideoUploadCard() {
             disabled={!selected || busy}
           >
             <Upload className='size-3.5' aria-hidden='true' />
-            {uploadMutation.isPending ? t('Uploading...') : t('Upload video')}
+            {makingPoster
+              ? t('Preparing cover...')
+              : uploadMutation.isPending
+                ? t('Uploading...')
+                : t('Upload video')}
           </Button>
           {videos.length > 0 && (
             <Button
@@ -182,12 +199,16 @@ export function VideoUploadCard() {
             <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
               {videos.map((video) => {
                 const src = `/api/degradation-video?id=${video.id}&v=${encodeURIComponent(video.version)}`
+                const poster = video.has_poster
+                  ? `/api/degradation-video/poster?id=${video.id}&v=${encodeURIComponent(video.poster_version)}`
+                  : undefined
                 return (
                   <div key={video.id} className='space-y-1.5'>
                     <video
                       controls
-                      preload='metadata'
+                      preload={poster ? 'none' : 'metadata'}
                       playsInline
+                      poster={poster}
                       src={src}
                       aria-label={t('Video preview')}
                       className='bg-muted/30 aspect-video w-full rounded-md border'

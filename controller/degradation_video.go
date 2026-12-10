@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"mime"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -32,6 +31,9 @@ const (
 	// degradationVideoMaxCount is the number of cells shown on the pricing
 	// page. Uploads beyond this count evict the oldest video (lowest id).
 	degradationVideoMaxCount = 4
+	// degradationPosterMaxBytes caps the browser-generated cover image. A
+	// JPEG first frame at 480px is well under this; the cap only stops abuse.
+	degradationPosterMaxBytes = 5 << 20 // 5 MiB
 )
 
 // degradationVideoExtensions maps a validated upload MIME type to the single
@@ -51,6 +53,16 @@ var degradationVideoAllowedExts = map[string]bool{
 	".mov":  true,
 	".m4v":  true,
 }
+
+// degradationPosterExtensions maps a cover-image MIME type to its extension.
+var degradationPosterExtensions = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/webp": ".webp",
+}
+
+// degradationPosterExtOrder is the lookup order when scanning for a cover.
+var degradationPosterExtOrder = []string{".jpg", ".png", ".webp"}
 
 // degradationVideoMu serializes the filesystem mutations (evict + rename, and
 // delete) so concurrent uploads can never both think there is a free slot,
@@ -82,12 +94,68 @@ func degradationVideoDir() string {
 	return degradationVideoDirDefault
 }
 
+func degradationVideoBase(dir string, id int64) string {
+	return filepath.Join(dir, fmt.Sprintf("%s-%06d", degradationVideoBaseName, id))
+}
+
+// degradationPosterPaths lists every possible cover path for a numbered id.
+func degradationPosterPaths(dir string, id int64) []string {
+	base := degradationVideoBase(dir, id)
+	paths := make([]string, 0, len(degradationPosterExtOrder))
+	for _, ext := range degradationPosterExtOrder {
+		paths = append(paths, base+ext)
+	}
+	return paths
+}
+
+// degradationLegacyPosterPaths lists cover paths for the old unnumbered
+// video (id 0), kept so a cover can be attached to a pre-existing upload.
+func degradationLegacyPosterPaths(dir string) []string {
+	paths := make([]string, 0, len(degradationPosterExtOrder))
+	for _, ext := range degradationPosterExtOrder {
+		paths = append(paths, filepath.Join(dir, degradationVideoBaseName+ext))
+	}
+	return paths
+}
+
+// findDegradationPoster returns the newest cover for an id, or "" if none.
+func findDegradationPoster(dir string, id int64) (string, os.FileInfo) {
+	paths := degradationPosterPaths(dir, id)
+	if id == 0 {
+		paths = append(degradationLegacyPosterPaths(dir), paths...)
+	}
+	var best string
+	var bestInfo os.FileInfo
+	for _, p := range paths {
+		info, err := os.Stat(p)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if bestInfo == nil || info.ModTime().After(bestInfo.ModTime()) {
+			best, bestInfo = p, info
+		}
+	}
+	return best, bestInfo
+}
+
+// removeDegradationPosters removes every cover variant for an id.
+func removeDegradationPosters(dir string, id int64) {
+	for _, p := range degradationPosterPaths(dir, id) {
+		_ = os.Remove(p)
+	}
+	if id == 0 {
+		for _, p := range degradationLegacyPosterPaths(dir) {
+			_ = os.Remove(p)
+		}
+	}
+}
+
 // parseDegradationVideoID accepts exactly two filename shapes:
 //
 //	claude-max.mp4          -> id 0 (legacy single-video layout, kept readable)
 //	claude-max-000003.mp4   -> id 3 (current multi-video layout)
 //
-// Anything else (temp files, injected names, other extensions) is ignored.
+// Anything else (covers, temp files, injected names) is ignored.
 func parseDegradationVideoID(name string) (int64, bool) {
 	ext := filepath.Ext(name)
 	if !degradationVideoAllowedExts[ext] {
@@ -150,14 +218,12 @@ func listDegradationVideos() ([]degradationVideoEntry, error) {
 	return out, nil
 }
 
-// UploadDegradationVideo appends one video to the rotating gallery. The
-// multipart field name is "file". When the gallery is full the oldest video
-// (lowest id) is removed first. The file is streamed to a temporary file and
-// atomically renamed, so a failed upload never leaves a half-written video.
+// UploadDegradationVideo appends one video (and its optional browser-generated
+// cover image) to the rotating gallery. Multipart fields: "file" (required,
+// video) and "poster" (optional, image). When the gallery is full the oldest
+// video and its cover are removed first. Both parts are streamed straight to
+// temp files so a 200 MiB upload never sits in memory.
 func UploadDegradationVideo(c *gin.Context) {
-	// Stream the part straight to our temporary file instead of FormFile,
-	// which buffers up to 32 MiB in memory and spills larger uploads to the OS
-	// temp directory. A 200 MiB video should only touch the storage volume.
 	multipartReader, err := c.Request.MultipartReader()
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
@@ -167,118 +233,141 @@ func UploadDegradationVideo(c *gin.Context) {
 		return
 	}
 
-	var filePart *multipart.Part
+	dir := degradationVideoDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+
+	var videoTmp, posterTmp, videoExt, posterExt string
+	defer func() {
+		if videoTmp != "" {
+			_ = os.Remove(videoTmp)
+		}
+		if posterTmp != "" {
+			_ = os.Remove(posterTmp)
+		}
+	}()
+
+	fail := func(status int, message string) {
+		c.JSON(status, gin.H{"success": false, "message": message})
+	}
+
 	for {
 		part, err := multipartReader.NextPart()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"success": false,
-				"message": "invalid multipart body",
-			})
+			fail(http.StatusBadRequest, "invalid multipart body")
 			return
 		}
-		if part.FormName() == "file" {
-			filePart = part
-			break
+		name := part.FormName()
+		if name != "file" && name != "poster" {
+			_ = part.Close()
+			continue
 		}
+
+		mediaType, _, merr := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		if name == "file" {
+			if merr != nil {
+				_ = part.Close()
+				fail(http.StatusBadRequest, "invalid video content type")
+				return
+			}
+			ext, ok := degradationVideoExtensions[mediaType]
+			if !ok {
+				_ = part.Close()
+				fail(http.StatusBadRequest, "unsupported video format")
+				return
+			}
+			tmp, err := os.CreateTemp(dir, "."+degradationVideoBaseName+"-*.tmp")
+			if err != nil {
+				_ = part.Close()
+				fail(http.StatusInternalServerError, err.Error())
+				return
+			}
+			videoTmp = tmp.Name()
+			written, cerr := io.Copy(tmp, io.LimitReader(part, degradationVideoMaxBytes+1))
+			closeErr := tmp.Close()
+			_ = part.Close()
+			if cerr != nil {
+				fail(http.StatusInternalServerError, cerr.Error())
+				return
+			}
+			if closeErr != nil {
+				fail(http.StatusInternalServerError, closeErr.Error())
+				return
+			}
+			if written > degradationVideoMaxBytes {
+				fail(http.StatusRequestEntityTooLarge, "video exceeds 200 MB")
+				return
+			}
+			videoExt = ext
+			continue
+		}
+
+		// Optional cover. A bad/absent cover must never fail the video upload.
+		if merr != nil {
+			_ = part.Close()
+			continue
+		}
+		ext, ok := degradationPosterExtensions[mediaType]
+		if !ok {
+			_ = part.Close()
+			continue
+		}
+		tmp, err := os.CreateTemp(dir, ".poster-*.tmp")
+		if err != nil {
+			_ = part.Close()
+			continue
+		}
+		candidate := tmp.Name()
+		written, cerr := io.Copy(tmp, io.LimitReader(part, degradationPosterMaxBytes+1))
+		closeErr := tmp.Close()
 		_ = part.Close()
+		if cerr != nil || closeErr != nil || written > degradationPosterMaxBytes {
+			_ = os.Remove(candidate)
+			continue
+		}
+		posterTmp, posterExt = candidate, ext
 	}
-	if filePart == nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"success": false,
-			"message": "missing video file",
-		})
-		return
-	}
-	defer filePart.Close()
 
-	mediaType, _, err := mime.ParseMediaType(filePart.Header.Get("Content-Type"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"success": false,
-			"message": "invalid video content type",
-		})
-		return
-	}
-	ext, ok := degradationVideoExtensions[mediaType]
-	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"success": false,
-			"message": "unsupported video format",
-		})
+	if videoTmp == "" {
+		fail(http.StatusBadRequest, "missing video file")
 		return
 	}
 
-	dir := degradationVideoDir()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
-		return
-	}
-
-	tmp, err := os.CreateTemp(dir, "."+degradationVideoBaseName+"-*.tmp")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
-		return
-	}
-	tmpName := tmp.Name()
-	defer func() { _ = os.Remove(tmpName) }()
-
-	written, err := io.Copy(tmp, io.LimitReader(filePart, degradationVideoMaxBytes+1))
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
-		return
-	}
-	if written > degradationVideoMaxBytes {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{
-			"success": false,
-			"message": "video exceeds 200 MB",
-		})
-		return
-	}
-
-	// Only the filesystem mutations are serialized. Reading the multipart
-	// stream and writing the temp file above stay outside the critical section.
 	degradationVideoMu.Lock()
 	defer degradationVideoMu.Unlock()
 
 	existing, listErr := listDegradationVideos()
 	if listErr != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"message": listErr.Error(),
-		})
+		fail(http.StatusInternalServerError, listErr.Error())
 		return
 	}
 	if len(existing) >= degradationVideoMaxCount {
-		// Evaluations are oldest-first, so index 0 is the one to evict.
-		_ = os.Remove(existing[0].Path)
+		oldest := existing[0]
+		_ = os.Remove(oldest.Path)
+		removeDegradationPosters(dir, oldest.ID)
 	}
 	nextID := int64(1)
 	if len(existing) > 0 {
 		nextID = existing[len(existing)-1].ID + 1
 	}
-	target := filepath.Join(dir, fmt.Sprintf("%s-%06d%s", degradationVideoBaseName, nextID, ext))
-	if err := os.Rename(tmpName, target); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"success": false,
-			"message": err.Error(),
-		})
+	base := degradationVideoBase(dir, nextID)
+	target := base + videoExt
+	if err := os.Rename(videoTmp, target); err != nil {
+		fail(http.StatusInternalServerError, err.Error())
 		return
+	}
+	videoTmp = ""
+	if posterTmp != "" {
+		if err := os.Rename(posterTmp, base+posterExt); err != nil {
+			// Cover is an enhancement: keep the video even if this fails.
+			_ = os.Remove(posterTmp)
+		}
+		posterTmp = ""
 	}
 
 	common.SysLog("degradation video: added " + target)
@@ -290,10 +379,8 @@ func UploadDegradationVideo(c *gin.Context) {
 }
 
 // GetDegradationVideo serves one stored video to the public pricing page.
-// With no ?id it serves the newest video for backward compatibility with the
-// previous single-video frontend. http.ServeFile implements HTTP Range /
-// If-Range / If-Modified-Since, which native players need for seeking, and
-// derives Content-Type from the validated extension.
+// With no ?id it serves the newest video for backward compatibility. http.ServeFile
+// implements HTTP Range / If-Range / If-Modified-Since for native seeking.
 func GetDegradationVideo(c *gin.Context) {
 	videos, _ := listDegradationVideos()
 	var path string
@@ -318,24 +405,69 @@ func GetDegradationVideo(c *gin.Context) {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
 	}
-	// The frontend always appends ?v=<version>, so a long immutable cache is
-	// safe: a new upload produces a new URL and bypasses the cached response.
+	c.Header("Cache-Control", "public, max-age=31536000, immutable")
+	http.ServeFile(c.Writer, c.Request, path)
+}
+
+// GetDegradationVideoPoster serves the browser-generated first-frame cover.
+// The frontend appends ?v=<poster_version> so immutable caching is safe.
+func GetDegradationVideoPoster(c *gin.Context) {
+	raw := c.Query("id")
+	if raw == "" {
+		c.Header("Cache-Control", "no-store")
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id < 0 {
+		c.Header("Cache-Control", "no-store")
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	videos, _ := listDegradationVideos()
+	found := false
+	for _, v := range videos {
+		if v.ID == id {
+			found = true
+			break
+		}
+	}
+	if !found {
+		c.Header("Cache-Control", "no-store")
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	path, info := findDegradationPoster(degradationVideoDir(), id)
+	if path == "" || info == nil {
+		c.Header("Cache-Control", "no-store")
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 	c.Header("Cache-Control", "public, max-age=31536000, immutable")
 	http.ServeFile(c.Writer, c.Request, path)
 }
 
 // GetDegradationVideoMeta returns the current gallery plus cache-busting
-// versions. `videos` is ordered oldest-first and maps directly onto the
-// pricing page's four cells. The flat `exists`/`version` fields are kept so an
-// older cached frontend still works during a rolling deploy.
+// versions for both the video and its optional cover. `videos` is ordered
+// oldest-first and maps directly onto the pricing page's four cells. The flat
+// `exists`/`version` fields are kept for an older cached frontend.
 func GetDegradationVideoMeta(c *gin.Context) {
+	dir := degradationVideoDir()
 	videos, _ := listDegradationVideos()
 	items := make([]gin.H, 0, len(videos))
 	for _, v := range videos {
-		items = append(items, gin.H{
-			"id":      v.ID,
-			"version": v.version(),
-		})
+		item := gin.H{
+			"id":             v.ID,
+			"version":        v.version(),
+			"has_poster":     false,
+			"poster_version": "",
+		}
+		if _, info := findDegradationPoster(dir, v.ID); info != nil {
+			item["has_poster"] = true
+			item["poster_version"] = strconv.FormatInt(info.ModTime().UnixMilli(), 10) + "-" +
+				strconv.FormatInt(info.Size(), 10)
+		}
+		items = append(items, item)
 	}
 	data := gin.H{"videos": items, "exists": len(videos) > 0, "version": ""}
 	if len(videos) > 0 {
@@ -345,36 +477,35 @@ func GetDegradationVideoMeta(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
 }
 
-// DeleteDegradationVideo removes either one video ({"id": N}) or every video
-// ({"all": true}, or an empty body for backward compatibility with the former
-// single-video delete endpoint). Returns 404 when nothing was removed.
+// DeleteDegradationVideo removes one video ({"id": N}) with its cover, or all
+// videos ({"all": true}, or an empty body for backward compatibility). Returns
+// 404 when no video was removed.
 func DeleteDegradationVideo(c *gin.Context) {
 	var req struct {
 		ID  *int64 `json:"id"`
 		All bool   `json:"all"`
 	}
 	if body, err := io.ReadAll(c.Request.Body); err == nil && len(body) > 0 {
-		// A malformed body is treated as "delete all" to preserve the old
-		// endpoint's forgiving behaviour.
 		_ = json.Unmarshal(body, &req)
 	}
 
 	degradationVideoMu.Lock()
 	defer degradationVideoMu.Unlock()
 
+	dir := degradationVideoDir()
 	videos, err := listDegradationVideos()
 	if err != nil || len(videos) == 0 {
-		c.JSON(http.StatusNotFound, gin.H{
-			"success": false,
-			"message": "no video to delete",
-		})
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "no video to delete"})
 		return
 	}
 	removed := false
 	if req.ID != nil {
 		for _, v := range videos {
-			if v.ID == *req.ID && os.Remove(v.Path) == nil {
-				removed = true
+			if v.ID == *req.ID {
+				if os.Remove(v.Path) == nil {
+					removed = true
+				}
+				removeDegradationPosters(dir, v.ID)
 			}
 		}
 	} else {
@@ -382,13 +513,11 @@ func DeleteDegradationVideo(c *gin.Context) {
 			if os.Remove(v.Path) == nil {
 				removed = true
 			}
+			removeDegradationPosters(dir, v.ID)
 		}
 	}
 	if !removed {
-		c.JSON(http.StatusNotFound, gin.H{
-			"success": false,
-			"message": "no video to delete",
-		})
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "no video to delete"})
 		return
 	}
 	common.SysLog("degradation video: deleted")
