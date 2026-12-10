@@ -223,10 +223,20 @@ export function Pricing() {
     selectedRatio !== null && availableRatios.includes(selectedRatio)
       ? selectedRatio
       : (availableRatios[0] ?? 1)
-  const activePerformanceGroups =
-    ratioOptions
-      .find((option) => option.ratio === activeRatio)
-      ?.groups.filter((group) => group in GROUP_PERFORMANCE_MODELS) ?? []
+  const activeRatioOption = ratioOptions.find(
+    (option) => option.ratio === activeRatio
+  )
+  const activeGroups = activeRatioOption?.groups ?? []
+  const activePerformanceGroups = activeGroups.filter(
+    (group) => group in GROUP_PERFORMANCE_MODELS
+  )
+  // Descriptions are backend-provided; skip groups without a usable value.
+  const activeGroupDescriptions = activeGroups
+    .map((group) => ({ group, description: usableGroup[group] }))
+    .filter(
+      (entry) =>
+        typeof entry.description === 'string' && entry.description.trim() !== ''
+    )
   const visibleModels = useMemo(
     () =>
       vendorModels
@@ -421,6 +431,23 @@ export function Pricing() {
                           </div>
                         )}
                       </div>
+                      {activeGroupDescriptions.length > 0 && (
+                        <div className='bg-muted/20 flex flex-col gap-1.5 rounded-lg border px-3 py-2.5'>
+                          {activeGroupDescriptions.map((entry) => (
+                            <div
+                              key={entry.group}
+                              className='flex flex-col gap-0.5 text-xs sm:flex-row sm:items-baseline sm:gap-2'
+                            >
+                              <span className='shrink-0 font-medium'>
+                                {entry.group}
+                              </span>
+                              <span className='text-muted-foreground min-w-0 break-words'>
+                                {entry.description}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </>
                 )}
