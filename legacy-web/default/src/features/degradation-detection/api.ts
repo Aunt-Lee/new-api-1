@@ -20,6 +20,7 @@ import { api, type ApiRequestConfig } from '@/lib/api'
 
 import type {
   AdminDegradationListResponse,
+  ClaudeMaxVideoActionResponse,
   DegradationActionResponse,
   DegradationRunResponse,
   ProbeGroupsResponse,
@@ -87,6 +88,31 @@ export async function publishDegradationTest(id: number): Promise<DegradationAct
 export async function discardDegradationTest(id: number): Promise<DegradationActionResponse> {
   const res = await api.post<DegradationActionResponse>(
     `/api/pelican-test/admin/discard/${id}`,
+    {},
+    actionConfig
+  )
+  return res.data
+}
+
+// Replace the single Claude Max demo video. FormData lets axios set the
+// multipart boundary; the server derives the safe filename from the MIME type.
+export async function uploadClaudeMaxVideo(
+  file: File
+): Promise<ClaudeMaxVideoActionResponse> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const res = await api.post<ClaudeMaxVideoActionResponse>(
+    '/api/pelican-test/admin/video',
+    formData,
+    actionConfig
+  )
+  return res.data
+}
+
+// Remove the Claude Max demo video so the public card returns to its empty state.
+export async function deleteClaudeMaxVideo(): Promise<ClaudeMaxVideoActionResponse> {
+  const res = await api.post<ClaudeMaxVideoActionResponse>(
+    '/api/pelican-test/admin/video/delete',
     {},
     actionConfig
   )

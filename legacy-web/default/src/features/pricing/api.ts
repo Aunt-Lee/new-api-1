@@ -52,3 +52,23 @@ export async function getPelicanTests(): Promise<PelicanTestResult[]> {
   }>('/api/pelican-test')
   return res.data?.data ?? []
 }
+
+// ----------------------------------------------------------------------------
+// Claude Max demo video (independent from the probe groups above)
+// ----------------------------------------------------------------------------
+
+// Shared query key so an admin upload can invalidate the public card's cache.
+export const DEGRADATION_VIDEO_META_KEY = ['degradation-video-meta']
+
+export interface DegradationVideoMeta {
+  exists: boolean
+  version: string
+}
+
+export async function getDegradationVideoMeta(): Promise<DegradationVideoMeta> {
+  const res = await api.get<{
+    success: boolean
+    data: DegradationVideoMeta
+  }>('/api/degradation-video/meta')
+  return res.data?.data ?? { exists: false, version: '' }
+}

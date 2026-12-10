@@ -46,6 +46,7 @@ import {
   runDegradationTests,
 } from './api'
 import { DegradationResultCard } from './components/result-card'
+import { VideoUploadCard } from './components/video-upload-card'
 import type {
   AdminDegradationTest,
   ProbeGroup,
@@ -457,6 +458,8 @@ export function DegradationDetection() {
               </div>
             )}
           </section>
+
+          <VideoUploadCard />
 
           <ResultSection
             title={t('Pending review')}

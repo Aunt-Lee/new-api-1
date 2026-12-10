@@ -8073,6 +8073,24 @@
     "Too many requests. Please try again later.": "请求过于频繁，请稍后再试。",
     "Too many verification attempts. Please try again later.": "验证尝试过于频繁，请稍后再试。",
     "Search plugins...": "搜索插件...",
-    "No plugins found.": "未找到插件。"
+    "No plugins found.": "未找到插件。",
+    "Claude Max demo video": "Claude Max 演示视频",
+    "Video coming soon": "视频准备中",
+    "A real demo recording, unedited": "真实演示录像，未经剪辑",
+    "Claude Max video": "Claude Max 视频",
+    "Upload a video to display on the public pricing page. Uploading replaces the current video.": "上传视频以在公开定价页展示，上传会替换当前视频。",
+    "Select video": "选择视频",
+    "Upload video": "上传视频",
+    "Delete video": "删除视频",
+    "No video uploaded yet": "尚未上传视频",
+    "Only video files are allowed": "只允许上传视频文件",
+    "Video must be 200 MB or smaller": "视频大小不得超过 200 MB",
+    "Video uploaded successfully": "视频上传成功",
+    "Video deleted": "视频已删除",
+    "Could not upload video": "上传视频失败",
+    "Could not delete video": "删除视频失败",
+    "Uploading...": "上传中...",
+    "Current video": "当前视频",
+    "Video preview": "视频预览"
   }
 }

@@ -27,6 +27,18 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.POST("/setup", anonymousRequestBodyLimit, controller.PostSetup)
 		apiRouter.GET("/status", controller.GetStatus)
 		apiRouter.GET("/pelican-test", controller.GetPelicanTests)
+		apiRouter.GET("/degradation-video/meta", controller.GetDegradationVideoMeta)
+		// The video itself is registered directly on the engine (outside the
+		// gzip middleware above): gzip would compress a 206 Partial Content
+		// response and break byte-range seeking in the native player.
+		// RouteTag and the global API limiter are self-contained (IP-based;
+		// no auth/body-cleanup context needed), so they are reattached here.
+		router.GET(
+			"/api/degradation-video",
+			middleware.RouteTag("api"),
+			middleware.GlobalAPIRateLimit(),
+			controller.GetDegradationVideo,
+		)
 		apiRouter.GET("/uptime/status", controller.GetUptimeKumaStatus)
 		apiRouter.GET("/models", middleware.UserAuth(), controller.DashboardListModels)
 		apiRouter.GET("/status/test", middleware.AdminAuth(), controller.TestStatus)
@@ -39,6 +51,8 @@ func SetApiRouter(router *gin.Engine) {
 			adminPelicanRoute.GET("/run/status", controller.GetPelicanProbeRunStatus)
 			adminPelicanRoute.POST("/publish/:id", controller.PublishPelicanTest)
 			adminPelicanRoute.POST("/discard/:id", controller.DiscardPelicanTest)
+			adminPelicanRoute.POST("/video", controller.UploadDegradationVideo)
+			adminPelicanRoute.POST("/video/delete", controller.DeleteDegradationVideo)
 		}
 		apiRouter.POST("/pelican-test/run", middleware.AdminAuth(), controller.RunPelicanTestsNow)
 		apiRouter.GET("/notice", controller.GetNotice)

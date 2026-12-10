@@ -8073,6 +8073,24 @@
     "Too many requests. Please try again later.": "Too many requests. Please try again later.",
     "Too many verification attempts. Please try again later.": "Too many verification attempts. Please try again later.",
     "Search plugins...": "Search plugins...",
-    "No plugins found.": "No plugins found."
+    "No plugins found.": "No plugins found.",
+    "Claude Max demo video": "Claude Max demo video",
+    "Video coming soon": "Video coming soon",
+    "A real demo recording, unedited": "A real demo recording, unedited",
+    "Claude Max video": "Claude Max video",
+    "Upload a video to display on the public pricing page. Uploading replaces the current video.": "Upload a video to display on the public pricing page. Uploading replaces the current video.",
+    "Select video": "Select video",
+    "Upload video": "Upload video",
+    "Delete video": "Delete video",
+    "No video uploaded yet": "No video uploaded yet",
+    "Only video files are allowed": "Only video files are allowed",
+    "Video must be 200 MB or smaller": "Video must be 200 MB or smaller",
+    "Video uploaded successfully": "Video uploaded successfully",
+    "Video deleted": "Video deleted",
+    "Could not upload video": "Could not upload video",
+    "Could not delete video": "Could not delete video",
+    "Uploading...": "Uploading...",
+    "Current video": "Current video",
+    "Video preview": "Video preview"
   }
 }

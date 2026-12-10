@@ -88,3 +88,9 @@ export interface DegradationActionResponse {
   success: boolean
   message?: string
 }
+
+// Response from the Claude Max demo video upload/delete endpoints.
+export interface ClaudeMaxVideoActionResponse {
+  success: boolean
+  message?: string
+}

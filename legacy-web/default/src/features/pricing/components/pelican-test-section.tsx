@@ -18,13 +18,18 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { ImageOff, ShieldCheck } from 'lucide-react'
+import { Film, ImageOff, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
-import { getPelicanTests, type PelicanTestResult } from '../api'
+import {
+  DEGRADATION_VIDEO_META_KEY,
+  getDegradationVideoMeta,
+  getPelicanTests,
+  type PelicanTestResult,
+} from '../api'
 
 const PROBE_GROUPS = ['Gpt Cheap', 'Gpt Plus&Team', 'Gpt Pro']
 const PROBE_HISTORY_SIZE = 4
@@ -141,6 +146,57 @@ function ProbeCard({
   )
 }
 
+// Claude Max is deliberately independent from the probe groups: it shows a
+// single admin-uploaded video instead of an SVG history grid. Native controls
+// keep the first frame visible on preload="metadata" and only play on click.
+function ClaudeMaxVideoCard() {
+  const { t } = useTranslation()
+  const metaQuery = useQuery({
+    queryKey: DEGRADATION_VIDEO_META_KEY,
+    queryFn: getDegradationVideoMeta,
+    staleTime: 60 * 1000,
+    retry: false,
+  })
+  const meta = metaQuery.data
+  const src = meta?.exists
+    ? `/api/degradation-video?v=${encodeURIComponent(meta.version)}`
+    : ''
+
+  return (
+    <div className='bg-card rounded-xl border p-3'>
+      <div className='flex flex-wrap items-center justify-between gap-1.5'>
+        <span className='text-sm font-semibold'>Claude Max</span>
+        <span className='text-muted-foreground font-mono text-[11px]'>claude-max</span>
+      </div>
+
+      <div className='my-3 flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border bg-black'>
+        {src ? (
+          <video
+            controls
+            preload='metadata'
+            playsInline
+            src={src}
+            aria-label={t('Claude Max demo video')}
+            className='h-full w-full'
+          />
+        ) : (
+          <div className='text-muted-foreground flex flex-col items-center gap-1.5 text-xs'>
+            <Film className='h-5 w-5 opacity-40' aria-hidden='true' />
+            {t('Video coming soon')}
+          </div>
+        )}
+      </div>
+
+      <div className='text-muted-foreground flex flex-wrap items-center gap-1.5 text-[11px]'>
+        <span className='inline-flex items-center gap-1'>
+          <ShieldCheck className='h-3 w-3 text-emerald-500' />
+          {t('A real demo recording, unedited')}
+        </span>
+      </div>
+    </div>
+  )
+}
+
 export function PelicanTestSection() {
   const { t } = useTranslation()
   const query = useQuery({
@@ -177,6 +233,7 @@ export function PelicanTestSection() {
               isLoading={query.isLoading}
             />
           ))}
+          <ClaudeMaxVideoCard />
         </div>
       </CardContent>
     </Card>
