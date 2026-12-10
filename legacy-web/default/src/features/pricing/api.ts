@@ -60,7 +60,18 @@ export async function getPelicanTests(): Promise<PelicanTestResult[]> {
 // Shared query key so an admin upload can invalidate the public card's cache.
 export const DEGRADATION_VIDEO_META_KEY = ['degradation-video-meta']
 
+// One entry in the rotating Claude Max video gallery. `id` is monotonic
+// (larger = uploaded later); the public card renders them oldest-first.
+export interface DegradationVideoItem {
+  id: number
+  version: string
+}
+
 export interface DegradationVideoMeta {
+  // `videos` is the source of truth for the multi-video gallery.
+  videos: DegradationVideoItem[]
+  // Flat fields are kept for backward compatibility with an older cached
+  // frontend during a rolling deploy; new code reads `videos` only.
   exists: boolean
   version: string
 }
@@ -70,5 +81,7 @@ export async function getDegradationVideoMeta(): Promise<DegradationVideoMeta> {
     success: boolean
     data: DegradationVideoMeta
   }>('/api/degradation-video/meta')
-  return res.data?.data ?? { exists: false, version: '' }
+  return (
+    res.data?.data ?? { videos: [], exists: false, version: '' }
+  )
 }

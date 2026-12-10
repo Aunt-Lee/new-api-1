@@ -94,8 +94,9 @@ export async function discardDegradationTest(id: number): Promise<DegradationAct
   return res.data
 }
 
-// Replace the single Claude Max demo video. FormData lets axios set the
-// multipart boundary; the server derives the safe filename from the MIME type.
+// Append one Claude Max demo video to the rotating gallery (max 4; the server
+// evicts the oldest). FormData lets axios set the multipart boundary; the
+// server derives the safe filename from the MIME type.
 export async function uploadClaudeMaxVideo(
   file: File
 ): Promise<ClaudeMaxVideoActionResponse> {
@@ -109,11 +110,13 @@ export async function uploadClaudeMaxVideo(
   return res.data
 }
 
-// Remove the Claude Max demo video so the public card returns to its empty state.
-export async function deleteClaudeMaxVideo(): Promise<ClaudeMaxVideoActionResponse> {
+// Delete one video by its id, or clear the whole gallery when `all` is true.
+export async function deleteClaudeMaxVideo(
+  target: { id: number } | { all: true }
+): Promise<ClaudeMaxVideoActionResponse> {
   const res = await api.post<ClaudeMaxVideoActionResponse>(
     '/api/pelican-test/admin/video/delete',
-    {},
+    target,
     actionConfig
   )
   return res.data

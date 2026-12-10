@@ -93,4 +93,5 @@ export interface DegradationActionResponse {
 export interface ClaudeMaxVideoActionResponse {
   success: boolean
   message?: string
+  data?: { id: number }
 }

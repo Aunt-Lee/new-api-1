@@ -146,9 +146,11 @@ function ProbeCard({
   )
 }
 
-// Claude Max is deliberately independent from the probe groups: it shows a
-// single admin-uploaded video instead of an SVG history grid. Native controls
-// keep the first frame visible on preload="metadata" and only play on click.
+// Claude Max is independent from the probe groups in content (admin-uploaded
+// videos instead of SVG history), but uses the same 4-cell grid. The most
+// recent four videos fill the cells left-to-right (oldest first); remaining
+// cells stay as empty placeholders. Native controls keep the first frame
+// visible on preload="metadata" and only play on click.
 function ClaudeMaxVideoCard() {
   const { t } = useTranslation()
   const metaQuery = useQuery({
@@ -157,10 +159,7 @@ function ClaudeMaxVideoCard() {
     staleTime: 60 * 1000,
     retry: false,
   })
-  const meta = metaQuery.data
-  const src = meta?.exists
-    ? `/api/degradation-video?v=${encodeURIComponent(meta.version)}`
-    : ''
+  const videos = metaQuery.data?.videos ?? []
 
   return (
     <div className='bg-card rounded-xl border p-3'>
@@ -169,22 +168,42 @@ function ClaudeMaxVideoCard() {
         <span className='text-muted-foreground font-mono text-[11px]'>claude-max</span>
       </div>
 
-      <div className='my-3 flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border bg-black'>
-        {src ? (
-          <video
-            controls
-            preload='metadata'
-            playsInline
-            src={src}
-            aria-label={t('Claude Max demo video')}
-            className='h-full w-full'
-          />
-        ) : (
-          <div className='text-muted-foreground flex flex-col items-center gap-1.5 text-xs'>
-            <Film className='h-5 w-5 opacity-40' aria-hidden='true' />
-            {t('Video coming soon')}
-          </div>
-        )}
+      <div className='my-3 grid grid-cols-4 gap-1.5'>
+        {Array.from({ length: PROBE_HISTORY_SIZE }, (_, index) => {
+          const video = videos[index]
+          const src = video
+            ? `/api/degradation-video?id=${video.id}&v=${encodeURIComponent(video.version)}`
+            : ''
+          return (
+            <div
+              key={index}
+              className={`flex min-w-0 flex-col gap-1 rounded-lg border p-1 ${
+                video ? '' : 'border-border/60 border-dashed'
+              }`}
+            >
+              <div className='flex aspect-square w-full items-center justify-center overflow-hidden rounded-md bg-black'>
+                {video ? (
+                  <video
+                    controls
+                    preload='metadata'
+                    playsInline
+                    src={src}
+                    aria-label={t('Claude Max demo video')}
+                    className='h-full w-full object-contain'
+                  />
+                ) : (
+                  <div className='text-muted-foreground flex flex-col items-center gap-1 text-[10px]'>
+                    <Film className='h-4 w-4 opacity-40' aria-hidden='true' />
+                    {t('Video coming soon')}
+                  </div>
+                )}
+              </div>
+              <span className='text-muted-foreground w-full truncate text-center font-mono text-[10px] tabular-nums'>
+                {video ? 'claude-max' : '—'}
+              </span>
+            </div>
+          )
+        })}
       </div>
 
       <div className='text-muted-foreground flex flex-wrap items-center gap-1.5 text-[11px]'>

@@ -23,17 +23,26 @@ import (
 // Helpers: drive the real gin handlers with real multipart / HTTP requests.
 // ---------------------------------------------------------------------------
 
+type videoMetaItem struct {
+	ID      int64  `json:"id"`
+	Version string `json:"version"`
+}
+
 type videoMetaResponse struct {
 	Success bool `json:"success"`
 	Data    struct {
-		Exists  bool   `json:"exists"`
-		Version string `json:"version"`
+		Exists  bool            `json:"exists"`
+		Version string          `json:"version"`
+		Videos  []videoMetaItem `json:"videos"`
 	} `json:"data"`
 }
 
 type videoActionResponse struct {
-	Success bool   `json:"success"`
+	Success bool  `json:"success"`
 	Message string `json:"message"`
+	Data    struct {
+		ID int64 `json:"id"`
+	} `json:"data"`
 }
 
 func uploadVideoPart(t *testing.T, field, filename, contentType string, data []byte) *httptest.ResponseRecorder {
@@ -67,9 +76,13 @@ func getVideoMeta(t *testing.T) *httptest.ResponseRecorder {
 	return rec
 }
 
-func getVideo(t *testing.T, headers map[string]string) *httptest.ResponseRecorder {
+func getVideo(t *testing.T, id string, headers map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/api/degradation-video", nil)
+	url := "/api/degradation-video"
+	if id != "" {
+		url += "?id=" + id
+	}
+	req := httptest.NewRequest(http.MethodGet, url, nil)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -80,11 +93,12 @@ func getVideo(t *testing.T, headers map[string]string) *httptest.ResponseRecorde
 	return rec
 }
 
-func deleteVideo(t *testing.T) *httptest.ResponseRecorder {
+func deleteVideo(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(rec)
-	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/pelican-test/admin/video/delete", nil)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/pelican-test/admin/video/delete", strings.NewReader(body))
+	ctx.Request.Header.Set("Content-Type", "application/json")
 	DeleteDegradationVideo(ctx)
 	return rec
 }
@@ -97,10 +111,10 @@ func mustVideoMeta(t *testing.T, rec *httptest.ResponseRecorder) videoMetaRespon
 }
 
 // ---------------------------------------------------------------------------
-// 1. Happy path: upload -> meta -> GET -> replace (old variant removed).
+// 1. Upload -> meta lists one video -> GET by id and no-id -> correct bytes.
 // ---------------------------------------------------------------------------
 
-func TestDegradationVideoUploadMetaGetAndReplace(t *testing.T) {
+func TestDegradationVideoUploadMetaGet(t *testing.T) {
 	t.Setenv(degradationVideoDirEnv, t.TempDir())
 
 	mp4Bytes := []byte("\x00\x00\x00\x18ftypmp42isommp42fake-mp4-payload-for-test")
@@ -109,42 +123,98 @@ func TestDegradationVideoUploadMetaGetAndReplace(t *testing.T) {
 	var action videoActionResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &action))
 	assert.True(t, action.Success)
-	assert.Equal(t, "video uploaded", action.Message)
+	assert.Equal(t, int64(1), action.Data.ID, "first video id should be 1")
 
-	// meta must report exists=true and a non-empty cache-busting version.
 	metaRec := getVideoMeta(t)
 	require.Equal(t, http.StatusOK, metaRec.Code)
 	meta := mustVideoMeta(t, metaRec)
-	assert.True(t, meta.Success)
 	assert.True(t, meta.Data.Exists)
-	assert.NotEmpty(t, meta.Data.Version, "version must be non-empty when a video exists")
+	require.Len(t, meta.Data.Videos, 1)
+	assert.Equal(t, int64(1), meta.Data.Videos[0].ID)
+	assert.NotEmpty(t, meta.Data.Videos[0].Version)
 
-	// GET returns the exact bytes with a video content type.
-	videoRec := getVideo(t, nil)
-	require.Equal(t, http.StatusOK, videoRec.Code)
-	assert.Equal(t, mp4Bytes, videoRec.Body.Bytes())
-	contentType := videoRec.Header().Get("Content-Type")
-	assert.True(t, strings.HasPrefix(contentType, "video/mp4"), "unexpected Content-Type %q", contentType)
+	// GET by id and GET without id both return the exact bytes.
+	byID := getVideo(t, "1", nil)
+	require.Equal(t, http.StatusOK, byID.Code)
+	assert.Equal(t, mp4Bytes, byID.Body.Bytes())
+	assert.True(t, strings.HasPrefix(byID.Header().Get("Content-Type"), "video/mp4"))
 
-	// Replace with webm: old mp4 must be gone, only webm remains.
-	webmBytes := []byte("\x1a\x45\xdf\xa3webm-fake-payload-for-test")
-	rec = uploadVideoPart(t, "file", "demo.webm", "video/webm", webmBytes)
-	require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-
-	dir := degradationVideoDir()
-	_, err := os.Stat(filepath.Join(dir, "claude-max.mp4"))
-	assert.True(t, os.IsNotExist(err), "old mp4 should have been removed after webm upload")
-	_, err = os.Stat(filepath.Join(dir, "claude-max.webm"))
-	assert.NoError(t, err, "new webm should exist")
-
-	videoRec = getVideo(t, nil)
-	require.Equal(t, http.StatusOK, videoRec.Code)
-	assert.Equal(t, webmBytes, videoRec.Body.Bytes())
-	assert.True(t, strings.HasPrefix(videoRec.Header().Get("Content-Type"), "video/webm"))
+	noID := getVideo(t, "", nil)
+	require.Equal(t, http.StatusOK, noID.Code)
+	assert.Equal(t, mp4Bytes, noID.Body.Bytes())
 }
 
 // ---------------------------------------------------------------------------
-// 2. Unsupported / spoofed MIME types are rejected and never written to disk.
+// 2. Rolling gallery: 4 videos kept in id order, 5th evicts the oldest.
+// ---------------------------------------------------------------------------
+
+func TestDegradationVideoRollingEviction(t *testing.T) {
+	t.Setenv(degradationVideoDirEnv, t.TempDir())
+
+	payloads := [][]byte{
+		[]byte("video-1-payload"),
+		[]byte("video-2-payload"),
+		[]byte("video-3-payload"),
+		[]byte("video-4-payload"),
+		[]byte("video-5-payload"),
+	}
+	ids := make([]int64, 0, 5)
+	for i, data := range payloads {
+		rec := uploadVideoPart(t, "file", fmt.Sprintf("demo-%d.mp4", i+1), "video/mp4", data)
+		require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
+		var action videoActionResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &action))
+		ids = append(ids, action.Data.ID)
+	}
+	assert.Equal(t, []int64{1, 2, 3, 4, 5}, ids)
+
+	meta := mustVideoMeta(t, getVideoMeta(t))
+	require.Len(t, meta.Data.Videos, degradationVideoMaxCount, "gallery must cap at 4")
+	gotIDs := make([]int64, 0, len(meta.Data.Videos))
+	for _, v := range meta.Data.Videos {
+		gotIDs = append(gotIDs, v.ID)
+	}
+	assert.Equal(t, []int64{2, 3, 4, 5}, gotIDs, "oldest must be evicted, order preserved")
+
+	// Evicted id 1 is gone; kept id 2 still serves its own bytes.
+	assert.Equal(t, http.StatusNotFound, getVideo(t, "1", nil).Code)
+	kept := getVideo(t, "2", nil)
+	require.Equal(t, http.StatusOK, kept.Code)
+	assert.Equal(t, payloads[1], kept.Body.Bytes())
+
+	// No-id serves the newest.
+	assert.Equal(t, payloads[4], getVideo(t, "", nil).Body.Bytes())
+
+	// Bad / negative ids are rejected cleanly.
+	assert.Equal(t, http.StatusNotFound, getVideo(t, "abc", nil).Code)
+	assert.Equal(t, http.StatusNotFound, getVideo(t, "-1", nil).Code)
+}
+
+// ---------------------------------------------------------------------------
+// 3. Legacy single file claude-max.mp4 is still readable and oldest-ordered.
+// ---------------------------------------------------------------------------
+
+func TestDegradationVideoLegacyFileCompat(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(degradationVideoDirEnv, dir)
+	legacy := []byte("legacy-single-video")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude-max.mp4"), legacy, 0o644))
+
+	meta := mustVideoMeta(t, getVideoMeta(t))
+	require.Len(t, meta.Data.Videos, 1)
+	assert.Equal(t, int64(0), meta.Data.Videos[0].ID, "legacy file is id 0")
+	assert.Equal(t, legacy, getVideo(t, "0", nil).Body.Bytes())
+
+	// Uploading a new video keeps the legacy one and appends id 1.
+	uploadVideoPart(t, "file", "new.mp4", "video/mp4", []byte("new-video"))
+	meta = mustVideoMeta(t, getVideoMeta(t))
+	require.Len(t, meta.Data.Videos, 2)
+	assert.Equal(t, int64(0), meta.Data.Videos[0].ID)
+	assert.Equal(t, int64(1), meta.Data.Videos[1].ID)
+}
+
+// ---------------------------------------------------------------------------
+// 4. Unsupported / spoofed MIME types are rejected and never written to disk.
 // ---------------------------------------------------------------------------
 
 func TestDegradationVideoRejectsUnsupportedMIME(t *testing.T) {
@@ -159,7 +229,6 @@ func TestDegradationVideoRejectsUnsupportedMIME(t *testing.T) {
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &action))
 			assert.False(t, action.Success)
 
-			// Nothing should be persisted: directory either absent or empty.
 			entries, err := os.ReadDir(degradationVideoDir())
 			if err == nil {
 				assert.Empty(t, entries, "rejected upload must not leave files behind")
@@ -171,7 +240,7 @@ func TestDegradationVideoRejectsUnsupportedMIME(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Missing field: no "file" part -> 400.
+// 5. Missing field: no "file" part -> 400.
 // ---------------------------------------------------------------------------
 
 func TestDegradationVideoMissingFileField(t *testing.T) {
@@ -199,9 +268,7 @@ func TestDegradationVideoMissingFileField(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Oversize: stream 200 MiB + epsilon without buffering it in RAM.
-//    Note: this intentionally writes ~200 MiB to a temp dir; t.TempDir()
-//    removes it automatically after the test. Skipped under -short.
+// 6. Oversize: stream 200 MiB + epsilon without buffering it in RAM.
 // ---------------------------------------------------------------------------
 
 func TestDegradationVideoRejectsOversize(t *testing.T) {
@@ -250,13 +317,12 @@ func TestDegradationVideoRejectsOversize(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &action))
 	assert.False(t, action.Success)
 
-	// Oversize upload must not become the stored video.
-	_, err := os.Stat(filepath.Join(degradationVideoDir(), "claude-max.mp4"))
-	assert.True(t, os.IsNotExist(err), "oversize upload must not be persisted")
+	meta := mustVideoMeta(t, getVideoMeta(t))
+	assert.Empty(t, meta.Data.Videos, "oversize upload must not be persisted")
 }
 
 // ---------------------------------------------------------------------------
-// 5. Path traversal in the client filename cannot escape the storage dir.
+// 7. Path traversal in the client filename cannot escape the storage dir.
 // ---------------------------------------------------------------------------
 
 func TestDegradationVideoFilenamePathTraversal(t *testing.T) {
@@ -267,16 +333,14 @@ func TestDegradationVideoFilenamePathTraversal(t *testing.T) {
 	rec := uploadVideoPart(t, "file", "../../evil.mp4", "video/mp4", []byte("safe-content"))
 	require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 
-	// Only the fixed basename inside the storage dir may exist.
 	entries, err := os.ReadDir(store)
 	require.NoError(t, err)
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	assert.Equal(t, []string{"claude-max.mp4"}, names)
+	assert.Equal(t, []string{"claude-max-000001.mp4"}, names)
 
-	// No file should be created outside the storage dir.
 	for _, escaped := range []string{
 		filepath.Join(root, "evil.mp4"),
 		filepath.Join(filepath.Dir(root), "evil.mp4"),
@@ -287,7 +351,7 @@ func TestDegradationVideoFilenamePathTraversal(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Range request must return 206 with correct Content-Range (gzip bypass).
+// 8. Range request must return 206 with correct Content-Range (gzip bypass).
 // ---------------------------------------------------------------------------
 
 func TestDegradationVideoRangeRequest(t *testing.T) {
@@ -298,31 +362,30 @@ func TestDegradationVideoRangeRequest(t *testing.T) {
 	rec := uploadVideoPart(t, "file", "demo.mp4", "video/mp4", data)
 	require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
 
-	videoRec := getVideo(t, map[string]string{"Range": "bytes=0-99"})
+	videoRec := getVideo(t, "1", map[string]string{"Range": "bytes=0-99"})
 	require.Equal(t, http.StatusPartialContent, videoRec.Code, "body=%s", videoRec.Body.String())
 	assert.Equal(t, fmt.Sprintf("bytes 0-99/%d", len(data)), videoRec.Header().Get("Content-Range"))
 	assert.Equal(t, data[:100], videoRec.Body.Bytes())
 	assert.Empty(t, videoRec.Header().Get("Content-Encoding"), "206 must not be gzip-compressed")
 
-	// A second range proves seeking beyond the first chunk also works.
-	videoRec = getVideo(t, map[string]string{"Range": "bytes=60-69"})
+	videoRec = getVideo(t, "1", map[string]string{"Range": "bytes=60-69"})
 	require.Equal(t, http.StatusPartialContent, videoRec.Code)
 	assert.Equal(t, fmt.Sprintf("bytes 60-69/%d", len(data)), videoRec.Header().Get("Content-Range"))
 	assert.Equal(t, data[60:70], videoRec.Body.Bytes())
 }
 
 // ---------------------------------------------------------------------------
-// 7. Empty state: GET and DELETE return 404, meta reports exists=false.
+// 9. Empty state: GET and DELETE return 404, meta reports no videos.
 // ---------------------------------------------------------------------------
 
 func TestDegradationVideoEmptyState(t *testing.T) {
 	t.Setenv(degradationVideoDirEnv, t.TempDir())
 
-	videoRec := getVideo(t, nil)
+	videoRec := getVideo(t, "", nil)
 	assert.Equal(t, http.StatusNotFound, videoRec.Code)
 	assert.Equal(t, "no-store", videoRec.Header().Get("Cache-Control"))
 
-	deleteRec := deleteVideo(t)
+	deleteRec := deleteVideo(t, `{"all":true}`)
 	assert.Equal(t, http.StatusNotFound, deleteRec.Code, "body=%s", deleteRec.Body.String())
 
 	metaRec := getVideoMeta(t)
@@ -331,34 +394,45 @@ func TestDegradationVideoEmptyState(t *testing.T) {
 	assert.True(t, meta.Success)
 	assert.False(t, meta.Data.Exists)
 	assert.Empty(t, meta.Data.Version)
+	assert.Empty(t, meta.Data.Videos)
 }
 
 // ---------------------------------------------------------------------------
-// 8. DELETE resets the public state and reloads meta to exists=false.
+// 10. Delete one by id, and delete all — meta and public state follow.
 // ---------------------------------------------------------------------------
 
-func TestDegradationVideoDeleteResetsMeta(t *testing.T) {
+func TestDegradationVideoDeleteOneAndAll(t *testing.T) {
 	t.Setenv(degradationVideoDirEnv, t.TempDir())
 
-	rec := uploadVideoPart(t, "file", "demo.mp4", "video/mp4", []byte("video-bytes"))
-	require.Equal(t, http.StatusOK, rec.Code, "body=%s", rec.Body.String())
-	assert.True(t, mustVideoMeta(t, getVideoMeta(t)).Data.Exists)
+	for i := 1; i <= 3; i++ {
+		rec := uploadVideoPart(t, "file", fmt.Sprintf("d%d.mp4", i), "video/mp4", []byte(fmt.Sprintf("v%d", i)))
+		require.Equal(t, http.StatusOK, rec.Code)
+	}
 
-	deleteRec := deleteVideo(t)
-	require.Equal(t, http.StatusOK, deleteRec.Code, "body=%s", deleteRec.Body.String())
-	var action videoActionResponse
-	require.NoError(t, json.Unmarshal(deleteRec.Body.Bytes(), &action))
-	assert.True(t, action.Success)
-	assert.Equal(t, "video deleted", action.Message)
-
+	// Delete only id 2.
+	delRec := deleteVideo(t, `{"id":2}`)
+	require.Equal(t, http.StatusOK, delRec.Code, "body=%s", delRec.Body.String())
 	meta := mustVideoMeta(t, getVideoMeta(t))
+	require.Len(t, meta.Data.Videos, 2)
+	assert.Equal(t, int64(1), meta.Data.Videos[0].ID)
+	assert.Equal(t, int64(3), meta.Data.Videos[1].ID)
+	assert.Equal(t, http.StatusNotFound, getVideo(t, "2", nil).Code)
+
+	// Deleting a missing id is a no-op 404 and leaves others untouched.
+	assert.Equal(t, http.StatusNotFound, deleteVideo(t, `{"id":999}`).Code)
+	assert.Len(t, mustVideoMeta(t, getVideoMeta(t)).Data.Videos, 2)
+
+	// Delete all.
+	allRec := deleteVideo(t, `{"all":true}`)
+	require.Equal(t, http.StatusOK, allRec.Code, "body=%s", allRec.Body.String())
+	meta = mustVideoMeta(t, getVideoMeta(t))
 	assert.False(t, meta.Data.Exists)
-	assert.Empty(t, meta.Data.Version)
-	assert.Equal(t, http.StatusNotFound, getVideo(t, nil).Code)
+	assert.Empty(t, meta.Data.Videos)
+	assert.Equal(t, http.StatusNotFound, getVideo(t, "", nil).Code)
 }
 
 // ---------------------------------------------------------------------------
-// 9. Cache headers: meta is no-store, video GET is long-lived immutable.
+// 11. Cache headers: meta is no-store, video GET is long-lived immutable.
 // ---------------------------------------------------------------------------
 
 func TestDegradationVideoCacheHeaders(t *testing.T) {
@@ -370,7 +444,7 @@ func TestDegradationVideoCacheHeaders(t *testing.T) {
 	metaRec := getVideoMeta(t)
 	assert.Equal(t, "no-store", metaRec.Header().Get("Cache-Control"))
 
-	videoRec := getVideo(t, nil)
+	videoRec := getVideo(t, "1", nil)
 	require.Equal(t, http.StatusOK, videoRec.Code)
 	assert.Equal(t, "public, max-age=31536000, immutable", videoRec.Header().Get("Cache-Control"))
 	assert.NotEmpty(t, videoRec.Header().Get("Last-Modified"))

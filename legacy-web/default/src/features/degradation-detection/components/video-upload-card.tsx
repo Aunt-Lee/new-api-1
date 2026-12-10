@@ -31,6 +31,7 @@ import {
 import { deleteClaudeMaxVideo, uploadClaudeMaxVideo } from '../api'
 
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024
+const MAX_VIDEOS = 4
 
 export function VideoUploadCard() {
   const { t } = useTranslation()
@@ -46,10 +47,7 @@ export function VideoUploadCard() {
     staleTime: 0,
     retry: false,
   })
-  const meta = metaQuery.data
-  const src = meta?.exists
-    ? `/api/degradation-video?v=${encodeURIComponent(meta.version)}`
-    : ''
+  const videos = metaQuery.data?.videos ?? []
 
   const refreshMeta = () => {
     void queryClient.invalidateQueries({ queryKey: DEGRADATION_VIDEO_META_KEY })
@@ -76,11 +74,9 @@ export function VideoUploadCard() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: () => deleteClaudeMaxVideo(),
+    mutationFn: (target: { id: number } | { all: true }) => deleteClaudeMaxVideo(target),
     onSuccess: (res) => {
       if (res.success) {
-        setSelected(null)
-        if (inputRef.current) inputRef.current.value = ''
         setMessage(t('Video deleted'))
         setError(null)
         refreshMeta()
@@ -103,7 +99,8 @@ export function VideoUploadCard() {
       setSelected(null)
       return
     }
-    if (!file.type.startsWith('video/')) {
+    const nameOk = /\.(mp4|webm|mov|m4v)$/i.test(file.name)
+    if (!file.type.startsWith('video/') && !nameOk) {
       setSelected(null)
       setError(t('Only video files are allowed'))
       return
@@ -123,69 +120,93 @@ export function VideoUploadCard() {
     uploadMutation.mutate(selected)
   }
 
+  const busy = uploadMutation.isPending || deleteMutation.isPending
+
   return (
     <section className='bg-card overflow-hidden rounded-lg border shadow-xs'>
       <div className='border-b px-4 py-4 sm:px-5'>
         <h3 className='text-sm font-semibold'>{t('Claude Max video')}</h3>
         <p className='text-muted-foreground mt-0.5 text-xs'>
-          {t('Upload a video to display on the public pricing page. Uploading replaces the current video.')}
+          {t('Upload videos to display on the public pricing page. Up to 4 are shown; uploading a 5th replaces the oldest.')}
         </p>
       </div>
 
-      <div className='grid gap-4 px-4 py-4 sm:grid-cols-2 sm:px-5'>
-        <div className='space-y-2'>
-          <Label htmlFor='claude-max-video-file'>{t('Select video')}</Label>
-          <input
-            id='claude-max-video-file'
-            ref={inputRef}
-            type='file'
-            accept='video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v'
-            onChange={onFileChange}
-            className='text-muted-foreground block w-full text-xs'
-          />
+      <div className='space-y-4 px-4 py-4 sm:px-5'>
+        <div className='flex flex-wrap items-end gap-3'>
+          <div className='min-w-56 flex-1 space-y-2'>
+            <Label htmlFor='claude-max-video-file'>{t('Select video')}</Label>
+            <input
+              id='claude-max-video-file'
+              ref={inputRef}
+              type='file'
+              accept='video/mp4,video/webm,video/quicktime,video/x-m4v,.mp4,.webm,.mov,.m4v'
+              onChange={onFileChange}
+              className='text-muted-foreground block w-full text-xs'
+            />
+          </div>
           <Button
             type='button'
             size='sm'
             onClick={onUpload}
-            disabled={!selected || uploadMutation.isPending}
+            disabled={!selected || busy}
           >
             <Upload className='size-3.5' aria-hidden='true' />
             {uploadMutation.isPending ? t('Uploading...') : t('Upload video')}
           </Button>
-        </div>
-
-        <div className='space-y-2'>
-          <span className='text-muted-foreground text-xs font-medium'>
-            {t('Current video')}
-          </span>
-          <div className='bg-muted/30 flex aspect-video w-full items-center justify-center overflow-hidden rounded-md border'>
-            {src ? (
-              <video
-                controls
-                preload='metadata'
-                playsInline
-                src={src}
-                aria-label={t('Video preview')}
-                className='h-full w-full'
-              />
-            ) : (
-              <span className='text-muted-foreground flex items-center gap-1.5 text-xs'>
-                <VideoOff className='size-4' aria-hidden='true' />
-                {t('No video uploaded yet')}
-              </span>
-            )}
-          </div>
-          {src && (
+          {videos.length > 0 && (
             <Button
               type='button'
               size='sm'
               variant='outline'
-              onClick={() => deleteMutation.mutate()}
-              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate({ all: true })}
+              disabled={busy}
             >
               <Trash2 className='size-3.5' aria-hidden='true' />
-              {t('Delete video')}
+              {t('Delete all videos')}
             </Button>
+          )}
+        </div>
+
+        <div className='space-y-2'>
+          <div className='flex items-center justify-between gap-2'>
+            <span className='text-muted-foreground text-xs font-medium'>
+              {t('Current videos')} ({videos.length}/{MAX_VIDEOS})
+            </span>
+          </div>
+          {videos.length === 0 ? (
+            <div className='text-muted-foreground flex aspect-video w-full items-center justify-center gap-1.5 rounded-md border border-dashed text-xs'>
+              <VideoOff className='size-4' aria-hidden='true' />
+              {t('No video uploaded yet')}
+            </div>
+          ) : (
+            <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
+              {videos.map((video) => {
+                const src = `/api/degradation-video?id=${video.id}&v=${encodeURIComponent(video.version)}`
+                return (
+                  <div key={video.id} className='space-y-1.5'>
+                    <video
+                      controls
+                      preload='metadata'
+                      playsInline
+                      src={src}
+                      aria-label={t('Video preview')}
+                      className='bg-muted/30 aspect-video w-full rounded-md border'
+                    />
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='outline'
+                      className='w-full'
+                      onClick={() => deleteMutation.mutate({ id: video.id })}
+                      disabled={busy}
+                    >
+                      <Trash2 className='size-3.5' aria-hidden='true' />
+                      {t('Delete video')}
+                    </Button>
+                  </div>
+                )
+              })}
+            </div>
           )}
         </div>
       </div>
