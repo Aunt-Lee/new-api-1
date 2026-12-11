@@ -67,6 +67,9 @@ export const DEGRADATION_VIDEO_META_KEY = ['degradation-video-meta']
 export interface DegradationVideoItem {
   id: number
   version: string
+  // Unix seconds when the video was uploaded; use the same timestamp format
+  // as the degradation-probe cells on the pricing page.
+  created_at: number
   has_poster: boolean
   poster_version: string
 }

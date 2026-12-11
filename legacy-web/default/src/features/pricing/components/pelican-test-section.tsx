@@ -179,9 +179,13 @@ function ClaudeMaxVideoCard() {
           const poster = video?.has_poster
             ? `/api/degradation-video/poster?id=${video.id}&v=${encodeURIComponent(video.poster_version)}`
             : undefined
+          const exactTime = video
+            ? dayjs(video.created_at * 1000).format('YYYY-MM-DD HH:mm:ss')
+            : ''
           return (
             <div
               key={index}
+              title={exactTime || undefined}
               className={`flex min-w-0 flex-col gap-1 rounded-lg border p-1 ${
                 video ? '' : 'border-border/60 border-dashed'
               }`}
@@ -205,7 +209,9 @@ function ClaudeMaxVideoCard() {
                 )}
               </div>
               <span className='text-muted-foreground w-full truncate text-center font-mono text-[10px] tabular-nums'>
-                {video ? 'claude-max' : '—'}
+                {video
+                  ? dayjs(video.created_at * 1000).format('MM-DD HH:mm')
+                  : '—'}
               </span>
             </div>
           )

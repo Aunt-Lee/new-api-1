@@ -459,6 +459,10 @@ func GetDegradationVideoMeta(c *gin.Context) {
 		item := gin.H{
 			"id":             v.ID,
 			"version":        v.version(),
+			// created_at is the file write time (i.e. when this video was
+			// uploaded), in seconds, matching the degradation-probe results so
+			// the pricing card can render the same timestamp format.
+			"created_at":     v.ModTime.Unix(),
 			"has_poster":     false,
 			"poster_version": "",
 		}

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -26,6 +27,7 @@ import (
 type videoMetaItem struct {
 	ID            int64  `json:"id"`
 	Version       string `json:"version"`
+	CreatedAt     int64  `json:"created_at"`
 	HasPoster     bool   `json:"has_poster"`
 	PosterVersion string `json:"poster_version"`
 }
@@ -179,6 +181,11 @@ func TestDegradationVideoUploadMetaGet(t *testing.T) {
 	require.Len(t, meta.Data.Videos, 1)
 	assert.Equal(t, int64(1), meta.Data.Videos[0].ID)
 	assert.NotEmpty(t, meta.Data.Videos[0].Version)
+	// created_at must be a plausible Unix-seconds timestamp (seconds consistent
+	// with the degradation-probe results the pricing card renders alongside it).
+	nowSec := time.Now().Unix()
+	assert.Greater(t, meta.Data.Videos[0].CreatedAt, int64(1_600_000_000))
+	assert.LessOrEqual(t, meta.Data.Videos[0].CreatedAt, nowSec+60)
 
 	// GET by id and GET without id both return the exact bytes.
 	byID := getVideo(t, "1", nil)
