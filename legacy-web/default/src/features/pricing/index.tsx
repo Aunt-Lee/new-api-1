@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQueries } from '@tanstack/react-query'
-import { AlertTriangle, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -47,10 +47,6 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
 // 缓存命中率低于该阈值时不在前台展示数字，只显示占位符。
-
-// Groups whose cache hit rate is known to be low get a warning badge next to
-// the group tab, mirroring the limited-time badge used for Gpt Cheap.
-const LOW_CACHE_GROUPS = ['Gemini Ultra']
 
 // Groups backed by the official provider get a positive "Official" badge next
 // to the group tab, using the same shield treatment as the vendor trust tag.
@@ -428,16 +424,6 @@ export function Pricing() {
                                               className='ml-1.5 h-4 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] leading-none font-semibold text-amber-600 dark:text-amber-400'
                                             >
                                               {t('Limited time')}
-                                            </Badge>
-                                          )}
-                                          {LOW_CACHE_GROUPS.includes(group) && (
-                                            <Badge
-                                              variant='outline'
-                                              className='ml-1.5 inline-flex h-4 items-center gap-1 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] leading-none font-semibold text-amber-600 dark:text-amber-400'
-                                              title={t('Low Cache')}
-                                            >
-                                              <AlertTriangle className='size-2.5' />
-                                              {t('Low Cache')}
                                             </Badge>
                                           )}
                                           {OFFICIAL_GROUPS.includes(group) && (
