@@ -120,6 +120,7 @@ interface HomeFAQItem {
 }
 
 const COLLAPSED_MODEL_ORDER = [
+  'gpt-6.3-astra',
   'gpt-6.2-astra',
   'gpt-6.2-sol',
   'claude-fable-5-2',
@@ -137,6 +138,7 @@ const COLLAPSED_MODEL_ORDER = [
 ] as const
 
 const EXPANDED_GPT_ORDER = [
+  'gpt-6.3-astra',
   'gpt-6.2-astra',
   'gpt-6.2-sol',
   'gpt-6.1-sol',

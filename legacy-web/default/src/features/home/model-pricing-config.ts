@@ -65,6 +65,7 @@ export const pricingHeaderConfig = {
 }
 
 export const featuredModelNames = [
+  'gpt-6.3-astra',
   'gpt-6.2-astra',
   'gpt-6.2-sol',
   'claude-fable-5-2',
@@ -93,7 +94,13 @@ export const modelPricingConfig: ModelPricingConfig[] = [
   // renders model rows in config order and the pricing page builds its
   // modelOrder map from this array. The pricing page additionally pins isNew
   // models in its sort comparators, so these first entries stay at the top of
-  // both pages (gpt-6.2 models first, then claude-fable-5-2).
+  // both pages (gpt-6.3-astra first, then the gpt-6.2 models and
+  // claude-fable-5-2).
+  {
+    name: 'gpt-6.3-astra',
+    cacheHit: '>93%',
+    isNew: true,
+  },
   {
     name: 'gpt-6.2-astra',
     cacheHit: '>93%',
