@@ -6511,6 +6511,7 @@
     "Invitation quota is insufficient!": "邀请额度不足！",
     "Invited {{count}} users": "邀请 {{count}} 人",
     "Inviter ID: {{id}}": "邀请人 ID：{{id}}",
+    "Invoice available": "可开发票",
     "InvokeModel (legacy)": "InvokeModel（旧接口）",
     "IP address": "IP 地址",
     "IP: {{ip}} · Method: {{method}}": "IP：{{ip}} · 登录方式：{{method}}",

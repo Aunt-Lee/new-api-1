@@ -66,17 +66,18 @@ import { getModelUsableGroupRatios } from './lib/model-helpers'
 
 const GROUP_PERFORMANCE_MODELS = {
   'Claude Mix': 'claude-sonnet-5-5',
-  'Claude Kiro': 'claude-sonnet-5',
-  'Claude Max': 'claude-sonnet-5',
-  'Gpt Pro': 'gpt-6.1-sol',
+  'Claude Kiro': 'claude-sonnet-5-5',
+  'Claude Max': 'claude-sonnet-5-5',
+  'Gpt Pro': 'gpt-6.2-sol',
   'Gpt Cheap': 'gpt-6.2-sol',
-  'Gpt Plus&Team': 'gpt-6.1-sol',
+  'Gpt Plus&Team': 'gpt-6.2-sol',
   Luna: 'gpt-5.6-luna',
   'Gemini Ultra': 'gemini-4-hydrogen',
   'Grok Heavy': 'grok-4.5',
   'Grok Ultra': 'grok-4.7',
   'DeepSeek-Pro': 'deepseek-v4-pro-0813',
   'DeepSeek-Flash': 'deepseek-v4.1-flash-1017',
+  DeepSeek: 'deepseek-v4.1-flash-1017',
 } as const
 
 // 缓存命中率展示总开关。

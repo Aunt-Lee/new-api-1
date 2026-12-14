@@ -25,6 +25,7 @@ import {
   EyeOff,
   Gauge,
   Play,
+  Receipt,
   ShieldCheck,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -165,6 +166,7 @@ const TRUST_SIGNALS = [
   { label: 'Stable high concurrency', icon: Gauge },
   { label: 'No model downgrades or substitutions', icon: ShieldCheck },
   { label: 'Zero retention', icon: EyeOff },
+  { label: 'Invoice available', icon: Receipt },
 ] as const
 
 function hasNumber(value: number | null | undefined): value is number {
@@ -751,7 +753,7 @@ export function Home() {
                   )}
                 </div>
 
-                <ul className='mt-10 grid w-full max-w-5xl grid-cols-2 gap-x-5 gap-y-4 py-5 sm:grid-cols-3 lg:grid-cols-4'>
+                <ul className='mt-10 grid w-full max-w-5xl grid-cols-2 gap-x-5 gap-y-4 py-5 sm:grid-cols-3 lg:grid-cols-5'>
                   {TRUST_SIGNALS.map((signal) => {
                     const Icon = signal.icon
 

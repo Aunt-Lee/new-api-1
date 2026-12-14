@@ -6511,6 +6511,7 @@
     "Invitation quota is insufficient!": "Invitation quota is insufficient!",
     "Invited {{count}} users": "Invited {{count}} users",
     "Inviter ID: {{id}}": "Inviter ID: {{id}}",
+    "Invoice available": "Invoice available",
     "InvokeModel (legacy)": "InvokeModel (legacy)",
     "IP address": "IP address",
     "IP: {{ip}} · Method: {{method}}": "IP: {{ip}} · Method: {{method}}",
