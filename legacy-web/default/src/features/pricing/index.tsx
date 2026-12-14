@@ -166,9 +166,10 @@ export function Pricing() {
   }
 
   // Cache hit rate: take the best value across every model enabled in the
-  // group instead of relying on the single fixed source model. The request
-  // count is stored alongside the rate so the count backs the exact rate
-  // being shown.
+  // group instead of relying on the single fixed source model. Only samples
+  // with enough requests are eligible, so a high rate from a tiny sample
+  // cannot hide a usable rate backed by a sufficient sample. The count is
+  // stored alongside the rate so it backs the exact rate being shown.
   const cacheHitBestByGroup = new Map<
     string,
     { rate: number; requests: number }
@@ -178,11 +179,13 @@ export function Pricing() {
     for (const performance of groups) {
       if (!(performance.group in GROUP_PERFORMANCE_MODELS)) continue
       if (!Number.isFinite(performance.cache_hit_rate)) continue
+      const requests = performance.token_request_count ?? 0
+      if (requests < CACHE_HIT_MIN_REQUESTS) continue
       const best = cacheHitBestByGroup.get(performance.group)
       if (!best || performance.cache_hit_rate > best.rate) {
         cacheHitBestByGroup.set(performance.group, {
           rate: performance.cache_hit_rate,
-          requests: performance.token_request_count ?? 0,
+          requests,
         })
       }
     }
