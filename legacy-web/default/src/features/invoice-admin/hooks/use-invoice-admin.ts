@@ -21,6 +21,11 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import {
+  useApplyInvoiceUnread,
+  useRefreshInvoiceUnread,
+} from '@/features/invoice/hooks/use-invoice-unread'
+
+import {
   cancelInvoiceAsAdmin,
   getAdminInvoice,
   getAdminInvoices,
@@ -80,6 +85,7 @@ function useAdminAction(
 ) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const refreshInvoiceUnread = useRefreshInvoiceUnread()
   return useMutation({
     mutationFn: action,
     onSuccess: (ok, id) => {
@@ -91,6 +97,7 @@ function useAdminAction(
       void queryClient.invalidateQueries({
         queryKey: ADMIN_INVOICE_QUERY_KEYS.detail(id),
       })
+      refreshInvoiceUnread('global')
     },
   })
 }
@@ -109,6 +116,8 @@ export function useAdminRefundInvoice() {
 
 export function useAdminUploadInvoice() {
   const queryClient = useQueryClient()
+  const applyInvoiceUnread = useApplyInvoiceUnread()
+  const refreshInvoiceUnread = useRefreshInvoiceUnread()
   return useMutation({
     mutationFn: ({ id, file }: { id: number; file: File }) =>
       uploadAdminInvoice(id, file),
@@ -118,6 +127,10 @@ export function useAdminUploadInvoice() {
       void queryClient.invalidateQueries({
         queryKey: ADMIN_INVOICE_QUERY_KEYS.detail(variables.id),
       })
+      // Uploading resolves one pending_invoice: drop the badge immediately,
+      // then let the server be the source of truth.
+      applyInvoiceUnread('global', (current) => current - 1)
+      refreshInvoiceUnread('global')
     },
   })
 }
@@ -125,6 +138,8 @@ export function useAdminUploadInvoice() {
 export function useAdminRequestCorrection() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const applyInvoiceUnread = useApplyInvoiceUnread()
+  const refreshInvoiceUnread = useRefreshInvoiceUnread()
   return useMutation({
     mutationFn: ({ id, reason }: { id: number; reason: string }) =>
       requestInvoiceCorrection(id, reason),
@@ -143,6 +158,9 @@ export function useAdminRequestCorrection() {
       void queryClient.invalidateQueries({
         queryKey: ADMIN_INVOICE_QUERY_KEYS.detail(variables.id),
       })
+      // Correction resolves one pending_invoice for the admin badge.
+      applyInvoiceUnread('global', (current) => current - 1)
+      refreshInvoiceUnread('global')
     },
   })
 }

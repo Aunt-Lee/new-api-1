@@ -103,6 +103,39 @@ func (InvoiceApplication) TableName() string {
 	return "invoice_applications"
 }
 
+// InvoiceUnreadView is the response payload of the invoice unread-count
+// endpoints. Scope is "self" for the user endpoint and "global" for admin.
+type InvoiceUnreadView struct {
+	Count int    `json:"count"`
+	Scope string `json:"scope"`
+}
+
+// CountSelfInvoiceUnread returns how many of the given user's applications were
+// returned for correction and are still awaiting resubmission.
+func CountSelfInvoiceUnread(userId int) (int, error) {
+	var count int64
+	err := DB.Model(&InvoiceApplication{}).
+		Where("user_id = ? AND status = ?", userId, InvoiceStatusNeedsCorrection).
+		Count(&count).Error
+	if err != nil {
+		return 0, err
+	}
+	return int(count), nil
+}
+
+// CountAdminInvoiceUnread returns how many applications across all users are
+// awaiting an invoice.
+func CountAdminInvoiceUnread() (int, error) {
+	var count int64
+	err := DB.Model(&InvoiceApplication{}).
+		Where("status = ?", InvoiceStatusPendingInvoice).
+		Count(&count).Error
+	if err != nil {
+		return 0, err
+	}
+	return int(count), nil
+}
+
 func (app *InvoiceApplication) Insert() error {
 	return DB.Create(app).Error
 }

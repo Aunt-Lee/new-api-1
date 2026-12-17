@@ -23,6 +23,8 @@ import type {
   CreateInvoiceApplicationData,
   CreateInvoiceApplicationRequest,
   InvoiceApplication,
+  InvoiceUnreadCountData,
+  InvoiceUnreadScope,
   PageInfo,
   RequestInvoicePayData,
   RequestInvoicePayRequest,
@@ -59,6 +61,37 @@ export async function getMyInvoices(
     total: 0,
     items: [],
   })
+}
+
+/**
+ * Badge reads use SKIP_BUSINESS so a backend business failure never raises a
+ * global toast. `unwrap` keeps envelope handling consistent with this module;
+ * a -1 sentinel marks "no usable payload" and is rejected so the polling hook
+ * keeps its last successful badge and backs off instead of flashing zero.
+ */
+async function fetchInvoiceUnreadCount(
+  url: string,
+  scope: InvoiceUnreadScope
+): Promise<InvoiceUnreadCountData> {
+  const res = await api.get(url, SKIP_BUSINESS)
+  const data = unwrap(res.data as ApiResponse<InvoiceUnreadCountData>, {
+    count: -1,
+    scope,
+  })
+  if (!Number.isFinite(data.count) || data.count < 0) {
+    throw new Error(`Invoice unread count unavailable (${scope})`)
+  }
+  return data
+}
+
+/** Self badge = number of the current user's `needs_correction` invoices. */
+export async function getSelfInvoiceUnreadCount(): Promise<InvoiceUnreadCountData> {
+  return fetchInvoiceUnreadCount('/api/user/invoice/unread-count', 'self')
+}
+
+/** Admin badge = number of all `pending_invoice` invoices. */
+export async function getAdminInvoiceUnreadCount(): Promise<InvoiceUnreadCountData> {
+  return fetchInvoiceUnreadCount('/api/user/invoice/admin/unread-count', 'global')
 }
 
 export async function getInvoice(id: number): Promise<InvoiceApplication | null> {

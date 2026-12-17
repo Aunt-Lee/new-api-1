@@ -38,10 +38,12 @@ import { InvoiceApplyDialog } from './components/invoice-apply-dialog'
 import { InvoiceConfirm } from './components/invoice-confirm'
 import { InvoiceList } from './components/invoice-list'
 import {
+  useApplyInvoiceUnread,
   useCancelInvoice,
   useDownloadInvoice,
   useInvoicePayment,
   useMyInvoices,
+  useRefreshInvoiceUnread,
 } from './hooks'
 import type {
   CreateInvoiceApplicationData,
@@ -66,6 +68,8 @@ export function InvoicePage() {
   const download = useDownloadInvoice()
   const cancel = useCancelInvoice()
   const pay = useInvoicePayment()
+  const applyInvoiceUnread = useApplyInvoiceUnread()
+  const refreshInvoiceUnread = useRefreshInvoiceUnread()
 
   function handleSubmitted(
     created: CreateInvoiceApplicationData,
@@ -140,7 +144,13 @@ export function InvoicePage() {
           }}
           editing={editing}
           onSubmitted={handleSubmitted}
-          onResubmitted={() => void listQuery.refetch()}
+          onResubmitted={() => {
+            // A resubmit clears this user's needs_correction and may change the
+            // global pending_invoice count: update optimistically, then reconcile.
+            applyInvoiceUnread('self', (current) => current - 1)
+            refreshInvoiceUnread('global')
+            void listQuery.refetch()
+          }}
         />
         <AlertDialog
           open={cancelTargetId !== null}

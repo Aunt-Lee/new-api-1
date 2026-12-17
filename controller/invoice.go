@@ -284,3 +284,15 @@ func DownloadInvoice(c *gin.Context) {
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(fileName)))
 	c.Data(http.StatusOK, "application/pdf", data)
 }
+
+// GetInvoiceUnreadCount reports how many of the current user's applications
+// were returned for correction and still await resubmission. The scope is
+// fixed to "self" regardless of the caller's role.
+func GetInvoiceUnreadCount(c *gin.Context) {
+	count, err := model.CountSelfInvoiceUnread(c.GetInt("id"))
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, &model.InvoiceUnreadView{Count: count, Scope: "self"})
+}

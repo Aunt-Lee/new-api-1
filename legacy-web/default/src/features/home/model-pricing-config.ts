@@ -238,6 +238,10 @@ export const modelPricingConfig: ModelPricingConfig[] = [
     name: 'grok-4.3',
   },
   {
+    name: 'deepseek-v4.1-flash-1214',
+    isNew: true,
+  },
+  {
     name: 'deepseek-v4-pro-0813',
   },
   {

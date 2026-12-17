@@ -183,6 +183,7 @@ func SetApiRouter(router *gin.Engine) {
 				// Invoice applications (user). The handling fee is paid through
 				// /invoice/pay as a standalone order; no wallet balance is used.
 				selfRoute.GET("/invoice/self", controller.ListMyApplications)
+				selfRoute.GET("/invoice/unread-count", controller.GetInvoiceUnreadCount)
 				selfRoute.GET("/invoice/:id", controller.GetApplication)
 				selfRoute.POST("/invoice/apply", controller.CreateApplication)
 				selfRoute.POST("/invoice/pay", middleware.CriticalRateLimit(), controller.RequestInvoicePay)
@@ -215,6 +216,7 @@ func SetApiRouter(router *gin.Engine) {
 
 				// Invoice administration
 				adminRoute.GET("/invoice/admin/list", controller.AdminListApplications)
+				adminRoute.GET("/invoice/admin/unread-count", controller.GetAdminInvoiceUnreadCount)
 				adminRoute.GET("/invoice/admin/:id", controller.AdminGetApplication)
 				adminRoute.POST("/invoice/admin/:id/upload", controller.AdminUploadInvoice)
 				adminRoute.POST("/invoice/admin/:id/resend-email", controller.AdminResendInvoiceEmail)

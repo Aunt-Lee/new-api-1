@@ -28,6 +28,8 @@ import {
 } from '../api'
 import type { InvoiceApplication } from '../types'
 
+import { useRefreshInvoiceUnread } from './use-invoice-unread'
+
 export const INVOICE_QUERY_KEYS = {
   myList: ['invoice', 'my-list'] as const,
   detail: (id: number) => ['invoice', 'detail', id] as const,
@@ -70,12 +72,16 @@ export function useDownloadInvoice() {
 export function useCancelInvoice() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const refreshInvoiceUnread = useRefreshInvoiceUnread()
   return useMutation({
     mutationFn: (id: number) => cancelInvoiceApplication(id),
     onSuccess: (ok) => {
       if (ok) {
         toast.success(t('Invoice application cancelled'))
         void queryClient.invalidateQueries({ queryKey: INVOICE_QUERY_KEYS.myList })
+        // Defensive reconciliation: cancelling may affect either badge scope.
+        refreshInvoiceUnread('self')
+        refreshInvoiceUnread('global')
       }
     },
   })

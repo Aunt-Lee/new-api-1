@@ -43,6 +43,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { SidebarData } from '@/components/layout/types'
+import { useInvoiceUnread } from '@/features/invoice/hooks'
 import { useTicketUnread } from '@/features/tickets/hooks'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
@@ -63,6 +64,14 @@ export function useSidebarData(): SidebarData {
   const adminUnread = useTicketUnread('global', role >= ROLE.ADMIN)
   const selfBadge = selfUnread > 0 ? String(selfUnread) : undefined
   const adminBadge = adminUnread > 0 ? String(adminUnread) : undefined
+
+  // Same pattern for invoices: self = needs_correction, admin = pending_invoice.
+  const selfInvoiceUnread = useInvoiceUnread('self')
+  const adminInvoiceUnread = useInvoiceUnread('global', role >= ROLE.ADMIN)
+  const selfInvoiceBadge =
+    selfInvoiceUnread > 0 ? String(selfInvoiceUnread) : undefined
+  const adminInvoiceBadge =
+    adminInvoiceUnread > 0 ? String(adminInvoiceUnread) : undefined
 
   return {
     navGroups: [
@@ -133,6 +142,7 @@ export function useSidebarData(): SidebarData {
             title: t('My Invoices'),
             url: '/invoice',
             icon: Receipt,
+            badge: selfInvoiceBadge,
           },
           {
             title: t('Profile'),
@@ -187,6 +197,7 @@ export function useSidebarData(): SidebarData {
             title: t('Invoice Management'),
             url: '/invoice-admin',
             icon: Receipt,
+            badge: adminInvoiceBadge,
             requiredRole: ROLE.ADMIN,
           },
           {

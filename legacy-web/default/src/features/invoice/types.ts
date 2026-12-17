@@ -25,6 +25,21 @@ export type InvoiceStatus =
   | 'cancelled'
   | 'refunded'
 
+/** Badge scopes shared by the self-service and admin unread-count endpoints. */
+export type InvoiceUnreadScope = 'self' | 'global'
+
+/** Payload of `GET /api/user/invoice/unread-count` and its admin counterpart. */
+export interface InvoiceUnreadCountData {
+  count: number
+  scope: InvoiceUnreadScope
+}
+
+/** Cached badge value. `failures` drives the 30 -> 60 -> 120s backoff. */
+export interface InvoiceUnreadSnapshot {
+  count: number
+  failures: number
+}
+
 export type InvoiceType = 'normal' | 'special'
 export type InvoiceItem = 'tech_service' | 'ai_subscription'
 

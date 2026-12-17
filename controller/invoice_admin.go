@@ -232,3 +232,14 @@ func AdminMarkRefunded(c *gin.Context) {
 	}
 	common.ApiSuccess(c, gin.H{"id": id, "status": model.InvoiceStatusRefunded})
 }
+
+// GetAdminInvoiceUnreadCount reports how many applications across all users
+// are awaiting an invoice. The scope is fixed to "global".
+func GetAdminInvoiceUnreadCount(c *gin.Context) {
+	count, err := model.CountAdminInvoiceUnread()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, &model.InvoiceUnreadView{Count: count, Scope: "global"})
+}

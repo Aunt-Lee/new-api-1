@@ -135,6 +135,7 @@ const COLLAPSED_MODEL_ORDER = [
   'gpt-6-astra',
   'grok-4.7',
   'grok-4.6',
+  'deepseek-v4.1-flash-1214',
   'deepseek-v4.1-flash-1017',
 ] as const
 
