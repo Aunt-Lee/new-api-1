@@ -49,7 +49,9 @@ import { ScrollArea } from './ui/scroll-area'
  */
 function canShowTicketCommand(url: string, role: number): boolean {
   if (url === '/tickets') return role >= ROLE.USER
-  if (url === '/ticket-management') return role >= ROLE.ADMIN
+  if (url === '/ticket-management' || url === '/invoice-admin') {
+    return role >= ROLE.ADMIN
+  }
   return true
 }
 

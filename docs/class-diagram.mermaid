@@ -1,0 +1,193 @@
+classDiagram
+    %% ============ Enums ============
+    class InvoiceApplicationStatus {
+        <<enumeration>>
+        pending_payment
+        pending_invoice
+        invoiced
+        cancelled
+        refunded
+    }
+
+    class InvoicePaymentOrderStatus {
+        <<enumeration>>
+        pending
+        success
+        expired
+        refunded
+    }
+
+    class InvoiceType {
+        <<enumeration>>
+        normal
+        special
+    }
+
+    class InvoiceItem {
+        <<enumeration>>
+        tech_service
+        ai_subscription
+    }
+
+    class PaymentProvider {
+        <<enumeration>>
+        epay
+        stripe
+        creem
+        waffo
+        waffo_pancake
+    }
+
+    %% ============ Data models ============
+    class InvoiceApplication {
+        +int Id
+        +int UserId
+        +string BuyerName
+        +string TaxpayerId
+        +int64 AmountCents
+        +string InvoiceType
+        +string InvoiceCategory
+        +string InvoiceItem
+        +string Email
+        +string Details
+        +int64 FeeRate
+        +int64 FeeCents
+        +string Status
+        +string TradeNo
+        +string InvoiceFileName
+        +string InvoiceFilePath
+        +int64 InvoicedAt
+        +int64 EmailSentAt
+        +int64 CreatedAt
+        +int64 UpdatedAt
+        +Insert() error
+        +Update() error
+    }
+
+    class InvoicePaymentOrder {
+        +int Id
+        +string TradeNo
+        +int ApplicationId
+        +int UserId
+        +int64 FeeCents
+        +string PaymentMethod
+        +string PaymentProvider
+        +string Status
+        +string ProviderPayload
+        +int64 CreateTime
+        +int64 PaidAt
+        +Insert() error
+        +Update() error
+    }
+
+    %% ============ Model layer (DB / idempotency) ============
+    class InvoiceModelService {
+        <<service: model/invoice.go>>
+        +CreateApplication(app InvoiceApplication) error
+        +GetApplicationById(id int) InvoiceApplication
+        +GetUserApplications(userId int, page PageInfo) list
+        +GetAllApplications(page PageInfo) list
+        +SearchApplications(keyword string, page PageInfo) list
+        +GetApplicationByTradeNo(tradeNo string) InvoiceApplication
+        +CreatePaymentOrder(order InvoicePaymentOrder) error
+        +GetPaymentOrderByTradeNo(tradeNo string) InvoicePaymentOrder
+        +HasPendingOrder(applicationId int) InvoicePaymentOrder
+        +CompleteInvoicePayment(tradeNo string, payload string, expectedProvider string, actualMethod string) error
+        +ValidateInvoicePayAmount(tradeNo string, amount string, currency string) error
+        +ExpireInvoicePayment(tradeNo string, expectedProvider string) error
+        +MarkInvoiced(id int, fileName string, filePath string) error
+        +MarkEmailSent(id int) error
+        +CancelApplication(id int, userId int) error
+        +MarkRefunded(tradeNo string) error
+    }
+
+    %% ============ Service layer ============
+    class InvoiceFileService {
+        <<service: service/invoice_file.go>>
+        +SaveInvoiceFile(appId int, filename string, data byte[]) path
+        +ReadInvoiceFile(path string) data
+        +ValidatePdf(data byte[]) error
+    }
+
+    class InvoiceEmailService {
+        <<service: service/invoice_email.go>>
+        +SendInvoiceEmail(app InvoiceApplication, path string) error
+    }
+
+    class InvoiceFeeCalculator {
+        <<service/lib: 手续费计算>>
+        +CalcFeeCents(amountCents int64, invoiceType string) int64
+        +ResolveFeeRate(invoiceType string) int64
+    }
+
+    class WaffoPancakeCheckoutService {
+        <<现有复用: service/waffo_pancake.go>>
+        +CreateWaffoPancakeCheckoutSession(params) Session
+        +VerifyConfiguredWaffoPancakeWebhook(payload, sig) Event
+    }
+
+    %% ============ Controllers ============
+    class InvoiceController {
+        <<controller/invoice.go : 用户端>>
+        +CreateApplication(c Context)
+        +ListMyApplications(c Context)
+        +GetApplication(c Context)
+        +DownloadInvoice(c Context)
+        +CancelApplication(c Context)
+    }
+
+    class InvoicePaymentController {
+        <<controller/invoice_payment.go : 统一支付入口>>
+        +RequestInvoicePay(c Context)
+        +validateApplicationForPay(app, userId) error
+    }
+
+    class InvoiceChannelPayHandler {
+        <<controller/invoice_payment_waffo_pancake.go : 本期唯一渠道>>
+        +RequestInvoiceWaffoPancake(c Context)
+    }
+
+    class WaffoPancakeWebhookBranch {
+        <<修改 controller/topup_waffo_pancake.go : 本期唯一 webhook 改动>>
+        +handleInvoiceINV(rawTradeNo string, amount string, currency string, body string) error
+    }
+
+    class InvoiceAdminController {
+        <<controller/invoice_admin.go>>
+        +AdminListApplications(c Context)
+        +AdminGetApplication(c Context)
+        +AdminUploadInvoice(c Context)
+        +AdminResendInvoiceEmail(c Context)
+        +AdminCancelApplication(c Context)
+        +AdminMarkRefunded(c Context)
+    }
+
+    %% ============ Relationships ============
+    InvoiceApplication "1" --> "0..1" InvoicePaymentOrder : TradeNo 关联 (一申请一支付订单，多笔重试)
+    InvoiceApplication --> InvoiceApplicationStatus : status
+    InvoiceApplication --> InvoiceType : invoice_type
+    InvoiceApplication --> InvoiceItem : invoice_item
+    InvoicePaymentOrder --> InvoicePaymentOrderStatus : status
+    InvoicePaymentOrder --> PaymentProvider : provider
+
+    InvoiceController --> InvoiceModelService : 调用
+    InvoicePaymentController --> InvoiceModelService : 校验/建单
+    InvoicePaymentController --> InvoiceFeeCalculator : 服务端计算手续费
+    InvoicePaymentController --> InvoiceChannelPayHandler : 本期固定 Waffo Pancake
+
+    InvoiceChannelPayHandler --> InvoiceModelService : CreatePaymentOrder
+    InvoiceChannelPayHandler --> InvoiceFeeCalculator : 生成网关金额
+    InvoiceChannelPayHandler --> WaffoPancakeCheckoutService : CreateCheckoutSession(externalID=INV)
+
+    WaffoPancakeWebhookBranch --> InvoiceModelService : ValidateInvoicePayAmount + CompleteInvoicePayment (幂等)
+    WaffoPancakeWebhookBranch --> InvoicePaymentOrder : 前缀 INV 按 trade_no 识别
+    WaffoPancakeWebhookBranch ..> InvoiceChannelPayHandler : 同一 trade_no 回传
+
+    InvoiceAdminController --> InvoiceModelService : MarkInvoiced
+    InvoiceAdminController --> InvoiceFileService : SaveInvoiceFile
+    InvoiceAdminController --> InvoiceEmailService : 上传后触发邮件
+
+    InvoiceModelService --> InvoiceApplication : CRUD
+    InvoiceModelService --> InvoicePaymentOrder : CRUD
+    InvoiceEmailService --> InvoiceFileService : 读取附件
+    InvoiceEmailService --> InvoiceApplication : 读取 email/字段

@@ -381,6 +381,9 @@ func migrateDB() error {
 		// with data are preserved (no raw SQL / ALTER COLUMN / table rebuild).
 		&Ticket{},
 		&TicketMessage{},
+		// Invoice feature: AutoMigrate is idempotent on upgrade and fresh install.
+		&InvoiceApplication{},
+		&InvoicePaymentOrder{},
 	)
 	if err != nil {
 		return err

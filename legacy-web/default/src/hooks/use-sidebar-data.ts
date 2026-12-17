@@ -30,6 +30,7 @@ import {
   MessageSquare,
   PlugZap,
   Radio,
+  Receipt,
   ServerCog,
   Settings,
   ShieldCheck,
@@ -129,6 +130,11 @@ export function useSidebarData(): SidebarData {
             icon: Wallet,
           },
           {
+            title: t('My Invoices'),
+            url: '/invoice',
+            icon: Receipt,
+          },
+          {
             title: t('Profile'),
             url: '/profile',
             icon: User,
@@ -175,6 +181,12 @@ export function useSidebarData(): SidebarData {
             url: '/ticket-management',
             icon: LifeBuoy,
             badge: adminBadge,
+            requiredRole: ROLE.ADMIN,
+          },
+          {
+            title: t('Invoice Management'),
+            url: '/invoice-admin',
+            icon: Receipt,
             requiredRole: ROLE.ADMIN,
           },
           {

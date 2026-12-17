@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -483,6 +484,45 @@ func WaffoPancakeWebhook(c *gin.Context) {
 	// Dispatch by trade_no prefix. OrderMerchantExternalID = our trade_no;
 	// OrderID is Pancake's internal ORD_* (logs only).
 	rawTradeNo := strings.TrimSpace(event.Data.OrderMerchantExternalID)
+
+	// Invoice handling fee (INV prefix) is dispatched before the subscription
+	// and top-up branches. It settles only invoice tables: no wallet quota is
+	// credited and no TopUp row is created. ResolveWaffoPancakeTradeNo is
+	// deliberately not called here (it queries TopUp and buyer identity).
+	if strings.HasPrefix(rawTradeNo, "INV") {
+		if err := model.ValidateInvoicePayAmount(rawTradeNo, event.Data.Amount, event.Data.Currency); err != nil {
+			logger.LogError(c.Request.Context(), common.LogText(
+				"Waffo Pancake invoice webhook rejected event_id=%s trade_no=%s amount=%s currency=%s client_ip=%s error=%q",
+				event.ID, rawTradeNo, event.Data.Amount, event.Data.Currency, c.ClientIP(), err.Error(),
+			))
+			c.String(http.StatusOK, "OK") // terminal rejection: avoid endless gateway retries
+			return
+		}
+		LockOrder(rawTradeNo)
+		defer UnlockOrder(rawTradeNo)
+		if err := model.CompleteInvoicePayment(rawTradeNo, string(bodyBytes), model.PaymentProviderWaffoPancake, model.PaymentMethodWaffoPancake); err != nil {
+			if errors.Is(err, model.ErrInvoiceOrphanPaid) {
+				// The fee was received for a non-payable application. The order
+				// is persisted as orphan_paid and a critical log was emitted;
+				// retrying cannot change the outcome, so end the callback.
+				c.String(http.StatusOK, "OK")
+				return
+			}
+			logger.LogError(c.Request.Context(), common.LogText(
+				"Waffo Pancake invoice completion failed trade_no=%s event_id=%s order_id=%s client_ip=%s error=%q",
+				rawTradeNo, event.ID, event.Data.OrderID, c.ClientIP(), err.Error(),
+			))
+			c.String(http.StatusInternalServerError, "retry")
+			return
+		}
+		logger.LogInfo(c.Request.Context(), common.LogText(
+			"Waffo Pancake invoice payment completed trade_no=%s event_id=%s order_id=%s",
+			rawTradeNo, event.ID, event.Data.OrderID,
+		))
+		c.String(http.StatusOK, "OK")
+		return
+	}
+
 	isSubscription := strings.HasPrefix(rawTradeNo, "WAFFO_PANCAKE_SUB-")
 
 	if isSubscription {

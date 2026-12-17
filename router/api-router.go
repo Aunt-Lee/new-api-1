@@ -179,6 +179,16 @@ func SetApiRouter(router *gin.Engine) {
 				// Custom OAuth bindings
 				selfRoute.GET("/oauth/bindings", controller.GetUserOAuthBindings)
 				selfRoute.DELETE("/oauth/bindings/:provider_id", controller.UnbindCustomOAuth)
+
+				// Invoice applications (user). The handling fee is paid through
+				// /invoice/pay as a standalone order; no wallet balance is used.
+				selfRoute.GET("/invoice/self", controller.ListMyApplications)
+				selfRoute.GET("/invoice/:id", controller.GetApplication)
+				selfRoute.POST("/invoice/apply", controller.CreateApplication)
+				selfRoute.POST("/invoice/pay", middleware.CriticalRateLimit(), controller.RequestInvoicePay)
+				selfRoute.POST("/invoice/:id/cancel", controller.CancelApplication)
+				selfRoute.POST("/invoice/:id/resubmit", controller.ResubmitApplication)
+				selfRoute.GET("/invoice/:id/download", controller.DownloadInvoice)
 			}
 
 			adminRoute := userRoute.Group("/")
@@ -202,6 +212,15 @@ func SetApiRouter(router *gin.Engine) {
 				// Admin 2FA routes
 				adminRoute.GET("/2fa/stats", controller.Admin2FAStats)
 				adminRoute.DELETE("/:id/2fa", controller.AdminDisable2FA)
+
+				// Invoice administration
+				adminRoute.GET("/invoice/admin/list", controller.AdminListApplications)
+				adminRoute.GET("/invoice/admin/:id", controller.AdminGetApplication)
+				adminRoute.POST("/invoice/admin/:id/upload", controller.AdminUploadInvoice)
+				adminRoute.POST("/invoice/admin/:id/resend-email", controller.AdminResendInvoiceEmail)
+				adminRoute.POST("/invoice/admin/:id/request-correction", controller.AdminRequestCorrection)
+				adminRoute.POST("/invoice/admin/:id/cancel", controller.AdminCancelApplication)
+				adminRoute.POST("/invoice/admin/:id/refund", controller.AdminMarkRefunded)
 			}
 		}
 

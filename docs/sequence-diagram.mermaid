@@ -1,0 +1,102 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户(浏览器)
+    participant FE as 前端 Invoice feature
+    participant API as Gin API (UserAuth)
+    participant IC as InvoiceController
+    participant IPC as InvoicePaymentController
+    participant M as model (invoice.go)
+    participant GW as 支付网关 (Waffo Pancake hosted checkout)
+    participant WH as 回调 Handler (匿名)
+    participant ADM as 管理后台
+    participant FS as InvoiceFileService
+    participant EM as SendEmail
+
+    %% ---------- 1. 创建申请单 ----------
+    rect rgb(235,245,255)
+    Note over U,IC: ① 创建发票申请（待支付）
+    U->>FE: 填写表单(购方/税号/金额/类型/项目/邮箱/明细)
+    FE->>FE: 前端校验(金额≥50, 必填项)
+    FE->>API: POST /api/user/invoice/apply
+    API->>IC: CreateApplication(c)
+    IC->>IC: 服务端重算 feeCents = amountCents × 费率(15%/20%)
+    IC->>IC: 强制 category=生产生活服务, 忽略前端传入
+    IC->>M: CreateApplication(app{status=pending_payment})
+    M-->>IC: ok (appId)
+    IC-->>FE: {id, fee_cents, status=pending_payment}
+    FE->>U: 进入确认页展示全部信息+手续费
+    end
+
+    %% ---------- 2. 发起支付 ----------
+    rect rgb(240,255,240)
+    Note over U,GW: ② 单独支付手续费（独立订单，不加余额）
+    U->>FE: 确认并前往支付
+    FE->>API: POST /api/user/invoice/pay {app_id}
+    API->>IPC: RequestInvoicePay(c)
+    IPC->>M: 校验 app 属于当前用户 & 状态可支付
+    IPC->>M: HasPendingOrder(appId) 复用未完成订单
+    alt 已有 pending 订单
+        M-->>IPC: 复用 order(tradeNo)
+    else 无 pending 订单
+        IPC->>IPC: tradeNo = INVUSR{userId}NO{random}{unix}
+        IPC->>M: CreatePaymentOrder(order{pending, feeCents, provider=waffo_pancake})
+    end
+    IPC->>GW: CreateCheckoutSession(PriceSnapshot=fee金额, externalID=INV订单号)
+    GW-->>IPC: checkout_url + session_id
+    IPC-->>FE: {checkout_url, order_id}
+    FE->>U: 跳转 Waffo Pancake hosted checkout
+    end
+
+    %% ---------- 3. 支付回调（幂等） ----------
+    rect rgb(255,250,235)
+    Note over GW,M: ③ 支付成功回调（幂等回写，绝不加余额）
+    GW->>WH: POST /api/waffo-pancake/webhook/:env (env校验+验签)
+    WH->>WH: event.Data.OrderMerchantExternalID = tradeNo
+    WH->>WH: 前缀 INV 命中 → ValidateInvoicePayAmount(Amount/Currency)
+    WH->>WH: LockOrder(tradeNo)
+    WH->>M: CompleteInvoicePayment(tradeNo, payload, provider=waffo_pancake)
+    M->>M: 事务内 lockForUpdate 订单行
+    alt 订单已 success (重复回调)
+        M-->>WH: 幂等返回 ok
+    else 状态非 pending
+        M-->>WH: ErrStatusInvalid
+    else pending
+        M->>M: order.status=success, paid_at=now
+        M->>M: app.status=pending_invoice
+        M->>M: 提交事务 (不写 User.quota / 不建 TopUp)
+    end
+    WH->>WH: UnlockOrder(tradeNo)
+    WH-->>GW: 200 "OK"
+    U->>FE: 浏览器 return 回跳 → 查询状态
+    FE->>API: GET /api/user/invoice/{id}
+    API-->>FE: status=pending_invoice
+    FE->>U: 显示"待开票"
+    end
+
+    %% ---------- 4. 管理员开票 + 邮件 ----------
+    rect rgb(245,235,255)
+    Note over ADM,EM: ④ 管理员上传发票文件 → 已开票 + 邮件
+    ADM->>API: POST /api/user/invoice/admin/{id}/upload (PDF ≤10MB)
+    API->>IC: AdminUploadInvoice(c)
+    IC->>IC: 校验 status=pending_invoice
+    IC->>FS: ValidatePdf + SaveInvoiceFile(appId, file)
+    FS-->>IC: filePath
+    IC->>M: MarkInvoiced(id, filename, filePath) status=invoiced
+    IC->>EM: SendInvoiceEmail(app, path)
+    EM-->>IC: ok / err (失败不回滚状态, 可重试补发)
+    IC->>M: MarkEmailSent(id)
+    IC-->>ADM: ok
+    end
+
+    %% ---------- 5. 用户下载 ----------
+    rect rgb(235,255,250)
+    Note over U,FS: ⑤ 用户站内下载
+    U->>FE: 我的发票 → 下载
+    FE->>API: GET /api/user/invoice/{id}/download
+    API->>IC: DownloadInvoice(c)
+    IC->>M: GetApplicationById + 校验归属 & status=invoiced
+    IC->>FS: ReadInvoiceFile(path)
+    FS-->>IC: bytes
+    IC-->>FE: application/pdf 流
+    FE->>U: 下载 PDF
+    end
