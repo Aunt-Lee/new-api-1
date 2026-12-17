@@ -245,13 +245,13 @@ export const modelPricingConfig: ModelPricingConfig[] = [
     name: 'deepseek-v4-pro-0813',
   },
   {
-    name: 'deepseek-v4-pro',
-  },
-  {
     name: 'deepseek-v4.1-flash-1017',
   },
   {
     name: 'deepseek-v4.1-flash',
+  },
+  {
+    name: 'deepseek-v4-pro',
   },
 ]
 
